@@ -517,7 +517,7 @@ c.loop_forever()
     print(f"  LWT received={got_lwt} | elapsed={elapsed}s (timeout im lặng lý thuyết={keepalive * 1.5}s)")
     return res
 
-
+#test
 # ==============================================================================
 # EXP-5: Consumer Group parallel partition assignment & Rebalance timing
 # ==============================================================================
