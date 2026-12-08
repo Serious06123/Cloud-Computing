@@ -1,0 +1,7 @@
+# ==============================================================================
+# ALL-IN-ONE HA: Chay full 2 MQTT + HAProxy + 3 Kafka KRaft HA + Kafka UI tren 1 VM
+# Dung khi muon test nhanh toan bo kien truc HA tren 1 may duy nhat (4 GiB RAM)
+# ==============================================================================
+include:
+  - docker-compose.edge.yml
+  - docker-compose.ha.yml

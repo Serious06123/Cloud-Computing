@@ -1,0 +1,2713 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IoT Stream Studio — Học &amp; Thực hành MQTT + Apache Kafka</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --surface: #111827;
+      --surface-2: #182235;
+      --surface-hover: #1e2b42;
+      --border: #26334d;
+      --border-soft: #1c263b;
+      --text: #f1f5f9;
+      --text-2: #cbd5e1;
+      --muted: #94a3b8;
+      --primary: #38bdf8;
+      --primary-bg: rgba(56, 189, 248, 0.14);
+      --primary-fg: #082f49;
+      --success: #34d399;
+      --success-bg: rgba(52, 211, 153, 0.14);
+      --warning: #fbbf24;
+      --warning-bg: rgba(251, 191, 36, 0.14);
+      --danger: #f87171;
+      --danger-bg: rgba(248, 113, 113, 0.15);
+      --violet: #a78bfa;
+      --violet-bg: rgba(167, 139, 250, 0.15);
+      --code-bg: #060a12;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      --sidebar-w: 264px;
+    }
+    html.light {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --surface-hover: #e2e8f0;
+      --border: #cbd5e1;
+      --border-soft: #e2e8f0;
+      --text: #0f172a;
+      --text-2: #334155;
+      --muted: #64748b;
+      --primary: #0284c7;
+      --primary-bg: rgba(2, 132, 199, 0.1);
+      --primary-fg: #ffffff;
+      --success: #059669;
+      --success-bg: rgba(5, 150, 105, 0.12);
+      --warning: #d97706;
+      --warning-bg: rgba(217, 119, 6, 0.12);
+      --danger: #dc2626;
+      --danger-bg: rgba(220, 38, 38, 0.1);
+      --violet: #7c3aed;
+      --violet-bg: rgba(124, 58, 237, 0.1);
+      --code-bg: #0f172a;
+      --shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px; line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* App Shell */
+    .shell { display: flex; min-height: 100vh; }
+
+    /* Sidebar */
+    .sidebar {
+      width: var(--sidebar-w);
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      z-index: 40;
+      transition: transform 0.2s ease;
+    }
+    .brand {
+      padding: 18px 16px 14px;
+      border-bottom: 1px solid var(--border-soft);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .brand-icon {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--primary), var(--violet));
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-weight: 800; font-size: 15px; flex-shrink: 0;
+    }
+    .brand-title { font-weight: 800; font-size: 14.5px; line-height: 1.2; }
+    .brand-sub { font-size: 11.5px; color: var(--muted); }
+
+    .nav-section { padding: 14px 10px; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+    .nav-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--muted); padding: 4px 10px 6px;
+    }
+    .nav-item {
+      width: 100%; border: 1px solid transparent; background: transparent;
+      color: var(--text-2); padding: 10px 11px; border-radius: 10px;
+      text-align: left; cursor: pointer; display: flex; align-items: flex-start; gap: 10px;
+      transition: background 0.14s, border-color 0.14s, color 0.14s;
+    }
+    .nav-item:hover { background: var(--surface-2); color: var(--text); }
+    .nav-item.active {
+      background: var(--primary-bg); border-color: rgba(56, 189, 248, 0.35); color: var(--text);
+    }
+    .nav-num {
+      width: 22px; height: 22px; border-radius: 7px; font-size: 11.5px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+      background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+      margin-top: 1px;
+    }
+    .nav-item.active .nav-num {
+      background: var(--primary); color: var(--primary-fg); border-color: var(--primary);
+    }
+    .nav-item.done .nav-num {
+      background: var(--success-bg); color: var(--success); border-color: rgba(52, 211, 153, 0.4);
+    }
+    .nav-text { min-width: 0; }
+    .nav-title { font-weight: 700; font-size: 13px; line-height: 1.25; }
+    .nav-desc { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.3; }
+
+    .sidebar-foot {
+      padding: 12px 14px 16px;
+      border-top: 1px solid var(--border-soft);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .mode-seg {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+      background: var(--surface-2); padding: 3px; border-radius: 9px; border: 1px solid var(--border);
+    }
+    .mode-seg button {
+      border: none; background: transparent; color: var(--muted);
+      padding: 6px 6px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+    }
+    .mode-seg button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+
+    /* Main Column */
+    .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .topbar {
+      height: 58px; position: sticky; top: 0; z-index: 30;
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 22px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .menu-btn { display: none; }
+    .page-crumb { font-weight: 700; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+    .content {
+      max-width: 980px; width: 100%; margin: 0 auto;
+      padding: 24px 22px 48px;
+      display: flex; flex-direction: column; gap: 20px;
+    }
+
+    /* Typography & Cards */
+    h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.25; }
+    h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+    h3 { margin: 0; font-size: 14.5px; font-weight: 700; }
+    p { margin: 0; }
+    .muted { color: var(--muted); }
+    .sub-p { color: var(--muted); font-size: 13.5px; margin-top: 4px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px; padding: 1px 6px; border-radius: 5px;
+      background: var(--primary-bg); color: var(--primary);
+    }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 20px;
+    }
+    .panel {
+      background: var(--surface-2); border: 1px solid var(--border-soft);
+      border-radius: 12px; padding: 15px;
+    }
+    .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .flex-gap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+
+    /* Buttons */
+    .btn {
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      padding: 8px 13px; border-radius: 9px; font-size: 13px; font-weight: 600;
+      cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+      transition: background 0.12s, border-color 0.12s, transform 0.06s;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--surface-hover); border-color: var(--primary); }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+    .btn-primary { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+    .btn-primary:hover { filter: brightness(1.08); background: var(--primary); }
+    .btn-success { background: var(--success-bg); border-color: rgba(52, 211, 153, 0.5); color: var(--success); }
+    .btn-warning { background: var(--warning-bg); border-color: rgba(251, 191, 36, 0.5); color: var(--warning); }
+    .btn-danger { background: var(--danger-bg); border-color: rgba(248, 113, 113, 0.55); color: var(--danger); }
+    .btn-violet { background: var(--violet-bg); border-color: rgba(167, 139, 250, 0.5); color: var(--violet); }
+
+    /* Pills & Badges */
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+    }
+    .pill-ok { background: var(--success-bg); border-color: rgba(52, 211, 153, 0.45); color: var(--success); }
+    .pill-warn { background: var(--warning-bg); border-color: rgba(251, 191, 36, 0.45); color: var(--warning); }
+    .pill-err { background: var(--danger-bg); border-color: rgba(248, 113, 113, 0.45); color: var(--danger); }
+    .pill-info { background: var(--primary-bg); border-color: rgba(56, 189, 248, 0.45); color: var(--primary); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+    .dot.ok { background: var(--success); box-shadow: 0 0 8px var(--success); }
+    .dot.warn { background: var(--warning); box-shadow: 0 0 8px var(--warning); }
+    .dot.err { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+
+    /* Segmented Tabs */
+    .tabs {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      padding-bottom: 12px; border-bottom: 1px solid var(--border-soft);
+    }
+    .tab {
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2);
+      padding: 7px 13px; border-radius: 9px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    }
+    .tab:hover { border-color: var(--primary); color: var(--text); }
+    .tab.active { background: var(--primary); border-color: var(--primary); color: var(--primary-fg); }
+
+    /* Code Blocks */
+    pre.code {
+      margin: 0; padding: 14px; border-radius: 10px;
+      background: var(--code-bg); color: #e2e8f0;
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.2px; line-height: 1.55; overflow-x: auto; white-space: pre;
+    }
+    pre.packet {
+      margin: 0; padding: 13px; border-radius: 10px;
+      background: var(--code-bg); color: #a7f3d0;
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.2px; line-height: 1.55; white-space: pre-wrap; word-break: break-word;
+    }
+
+    /* Deep callout */
+    .deep-box {
+      margin-top: 10px; padding: 12px 14px; border-radius: 10px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-left: 3px solid var(--primary); font-size: 13px;
+    }
+    .deep-title { font-size: 12px; font-weight: 700; color: var(--primary); margin-bottom: 4px; }
+
+    /* SVG Flow Animation */
+    .svg-wrap {
+      width: 100%; overflow-x: auto; padding: 6px 0;
+    }
+    .pipe-anim {
+      stroke-dasharray: 8 6;
+      animation: flowDash 0.8s linear infinite;
+    }
+    @keyframes flowDash {
+      to { stroke-dashoffset: -14; }
+    }
+    .svg-node { cursor: pointer; transition: opacity 0.15s; }
+    .svg-node:hover { opacity: 0.92; }
+
+    /* Tables */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 10px; border-bottom: 1px solid var(--border-soft); text-align: left; vertical-align: top; }
+    th { font-size: 11.5px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+
+    /* Bars */
+    .bar-track { height: 8px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border-soft); overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--primary); border-radius: 999px; transition: width 0.25s ease; }
+
+    /* Inputs */
+    .input {
+      width: 100%; padding: 9px 12px; border-radius: 9px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+      font-size: 13px; outline: none;
+    }
+    .input:focus { border-color: var(--primary); }
+
+    /* Details / Accordions */
+    details {
+      background: var(--surface-2); border: 1px solid var(--border-soft);
+      border-radius: 11px; padding: 12px 14px;
+    }
+    summary { cursor: pointer; font-weight: 700; font-size: 13.5px; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "▾"; color: var(--muted); font-size: 12px; }
+    details[open] summary::after { content: "▴"; }
+
+    /* Log Console */
+    .log-box {
+      background: var(--code-bg); color: #cbd5e1;
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; height: 260px; overflow-y: auto;
+      font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.55;
+    }
+    .log-line { white-space: pre-wrap; word-break: break-word; padding: 1px 0; }
+
+    /* Inline Term Chip & Tooltip */
+    .term-chip {
+      border-bottom: 1.5px dashed var(--primary);
+      color: var(--primary); font-weight: 600; cursor: pointer;
+      padding: 0 2px; border-radius: 3px;
+    }
+    .term-chip:hover { background: var(--primary-bg); }
+
+    .tooltip {
+      position: fixed; z-index: 80; display: none;
+      max-width: 370px; width: calc(100vw - 24px);
+      background: var(--surface); border: 1px solid var(--primary);
+      border-radius: 13px; padding: 14px; box-shadow: var(--shadow);
+      font-size: 12.5px; line-height: 1.5;
+    }
+
+    /* Modals */
+    .modal-bg {
+      position: fixed; inset: 0; z-index: 90; display: none;
+      background: rgba(2, 6, 23, 0.7); backdrop-filter: blur(4px);
+      align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-box {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; max-width: 640px; width: 100%; max-height: 84vh;
+      overflow-y: auto; padding: 20px; box-shadow: var(--shadow);
+    }
+
+    /* Responsive Mobile Sidebar */
+    .backdrop-mobile {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 35;
+    }
+    @media (max-width: 960px) {
+      .sidebar { position: fixed; left: 0; top: 0; bottom: 0; transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .backdrop-mobile.open { display: block; }
+      .menu-btn { display: inline-flex; }
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+      .content { padding: 18px 14px 40px; }
+    }
+  </style>
+</head>
+<body>
+<div class="backdrop-mobile" id="mobileBackdrop" onclick="toggleMobileSidebar(false)"></div>
+
+<div class="shell">
+  <!-- LEFT SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-icon">MK</div>
+      <div>
+        <div class="brand-title">IoT Stream Studio</div>
+        <div class="brand-sub">MQTT · Mosquitto · Kafka</div>
+      </div>
+    </div>
+
+    <nav class="nav-section" id="sidebarNav"></nav>
+
+    <div class="sidebar-foot">
+      <div>
+        <div style="font-size:11px;color:var(--muted);font-weight:700;margin-bottom:5px;">MỨC ĐỘ GIẢI THÍCH</div>
+        <div class="mode-seg">
+          <button id="depthBasicBtn" onclick="setDepth(false)">🌱 Cơ bản</button>
+          <button id="depthDeepBtn" onclick="setDepth(true)" class="on">🔬 Chuyên sâu</button>
+        </div>
+      </div>
+
+      <div class="row" style="gap:6px;">
+        <button class="btn btn-sm" style="flex:1;justify-content:center;" onclick="toggleTheme()" id="themeBtn">☀️ Giao diện Sáng</button>
+      </div>
+
+      <div id="backendBadge" class="pill" style="justify-content:center;font-size:11.5px;">
+        <span class="dot"></span><span>Đang kiểm tra Lab...</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="btn btn-sm menu-btn" onclick="toggleMobileSidebar(true)">☰</button>
+        <div class="page-crumb" id="topCrumb">01. Bắt đầu &amp; Luồng dữ liệu</div>
+      </div>
+      <div class="topbar-right">
+        <button class="btn btn-sm" onclick="openSpotlight()">🔍 Tra thuật ngữ <span class="mono muted" style="font-size:11px;">Ctrl+K</span></button>
+        <a class="btn btn-sm" id="kafkaUiBtn" href="#" target="_blank" style="display:none;">📊 Kafka UI (:8080)</a>
+      </div>
+    </header>
+
+    <main class="content" id="appHost"></main>
+  </div>
+</div>
+
+<!-- HOVER TOOLTIP -->
+<div id="termTooltip" class="tooltip">
+  <div style="margin-bottom:7px;">
+    <div id="ttTitle" style="font-weight:800;font-size:14px;"></div>
+    <div id="ttFull" class="mono" style="color:var(--primary);font-size:11.5px;"></div>
+  </div>
+  <div class="panel" style="padding:8px 10px;margin-bottom:7px;">
+    <b style="color:var(--success);">💡 Hiểu nôm na: </b><span id="ttSimple"></span>
+  </div>
+  <div class="muted" style="margin-bottom:7px;font-size:12px;">
+    <b style="color:var(--text);">🔬 Kỹ thuật: </b><span id="ttDeep"></span>
+  </div>
+  <div class="mono muted" style="font-size:11.5px;padding-top:6px;border-top:1px solid var(--border-soft);">
+    Trong đồ án: <span id="ttCode" style="color:var(--text);"></span>
+  </div>
+</div>
+
+<!-- CLICK TERM MODAL -->
+<div id="termModal" class="modal-bg" onclick="if(event.target===this) closeModal('termModal')">
+  <div class="modal-box stack">
+    <div class="row">
+      <div>
+        <h2 id="tmTitle"></h2>
+        <div id="tmFull" class="mono" style="color:var(--primary);font-size:12px;margin-top:2px;"></div>
+      </div>
+      <button class="btn btn-sm" onclick="closeModal('termModal')">Đóng</button>
+    </div>
+    <div class="panel">
+      <div style="font-size:12px;font-weight:700;color:var(--success);margin-bottom:4px;">💡 Hiểu nôm na (đời thường)</div>
+      <div id="tmSimple"></div>
+    </div>
+    <div class="panel">
+      <div style="font-size:12px;font-weight:700;color:var(--primary);margin-bottom:4px;">🔬 Giải thích chuyên sâu</div>
+      <div id="tmDeep" style="font-size:13px;"></div>
+    </div>
+    <div class="mono muted" style="font-size:12px;">
+      Vị trí trong đồ án: <span id="tmCode" style="color:var(--text);"></span>
+    </div>
+  </div>
+</div>
+
+<!-- CTRL+K SPOTLIGHT SEARCH -->
+<div id="spotlightModal" class="modal-bg" onclick="if(event.target===this) closeModal('spotlightModal')">
+  <div class="modal-box stack">
+    <div class="row">
+      <h3>🔍 Tra nhanh thuật ngữ (36 từ khóa)</h3>
+      <button class="btn btn-sm" onclick="closeModal('spotlightModal')">ESC</button>
+    </div>
+    <input id="spotInput" class="input mono" placeholder="Gõ để tìm nhanh: qos, lwt, offset, kraft, listener, lag..." oninput="renderSpotlightResults()" />
+    <div id="spotList" class="stack" style="max-height:52vh;overflow-y:auto;"></div>
+  </div>
+</div>
+
+<!-- STORAGE JSONL PREVIEW MODAL -->
+<div id="storageModal" class="modal-bg" onclick="if(event.target===this) closeModal('storageModal')">
+  <div class="modal-box stack" style="max-width:780px;">
+    <div class="row">
+      <h3>📄 Dữ liệu đã lưu trong telemetry_storage.jsonl</h3>
+      <button class="btn btn-sm" onclick="closeModal('storageModal')">Đóng</button>
+    </div>
+    <pre id="storagePre" class="code" style="max-height:55vh;"></pre>
+  </div>
+</div>
+
+<script>
+// =========================================================================
+// 1. GLOBAL NAVIGATION & APP STATE
+// =========================================================================
+const CHAPTERS = [
+  { id: "flow",     num: "01", title: "Bắt đầu & Luồng dữ liệu", desc: "Sơ đồ động SVG · 3 kịch bản" },
+  { id: "lab",      num: "02", title: "Phòng Lab Thực hành",     desc: "4 thí nghiệm · Live / Mô phỏng" },
+  { id: "theory",   num: "03", title: "Lý thuyết & Code mẫu",    desc: "Lịch sử · MQTT · Kafka · Docker" },
+  { id: "glossary", num: "04", title: "Từ điển Thuật ngữ",       desc: "36 thuật ngữ A–Z · Hover" },
+  { id: "defense",  num: "05", title: "Chuẩn bị Bảo vệ",         desc: "Đề cương · 10 Q&A · Quiz" },
+];
+
+let activeChapter = "flow";
+const visitedChapters = new Set(["flow"]);
+let deepMode = true;
+
+// Chapter 1 state (Flow Studio)
+let flowScenario = "normal";
+let flowStep = 0;
+let flowInspectorTab = "info"; // info | code
+let flowTimer = null;
+let archTab = "hybrid";
+
+// Chapter 3 state (Theory sub-tabs)
+let theoryTab = "hood"; // hood | history | mqtt | kafka | docker | prod
+let hoodTab = "mqtt_qos";
+let historyIdx = 0;
+let qosLevel = 1;
+let qosTrace = [];
+let lwtSimState = "online";
+let lwtSimSec = 0;
+let lwtSimTimer = null;
+let mqttCodeTab = "pub";
+let kafkaCodeTab = "prod";
+let kSimKeyOn = true;
+let kSimSeq = { "sensor-01": 0, "sensor-02": 0, "sensor-03": 0 };
+let kSimParts = [[], [], []];
+let kSimTotal = 0;
+let kSimAlertOff = 0;
+let kSimStorageOff = 0;
+let kSimStorageUp = true;
+
+// Chapter 4 state (Glossary)
+let glossaryCat = "all";
+let glossaryQuery = "";
+
+// Chapter 5 state (Defense)
+let defenseTab = "outline"; // outline | qa | quiz
+const quizPicks = {};
+
+// =========================================================================
+// 2. LAB DUAL-MODE ENGINE (REAL DOCKER web_lab.py OR IN-BROWSER SIMULATOR)
+// =========================================================================
+let labMode = "checking"; // checking | live | sim
+let labState = null;
+let labLastLogId = 0;
+let labLogs = [];
+let labLogTab = "all";
+let labAutoScroll = true;
+let labPollTimer = null;
+let simTickTimer = null;
+
+function createInitialSimState() {
+  return {
+    current_step: 1,
+    status: "idle",
+    paused_roles: [],
+    config: { no_key: false, spike_sensor: null, spike_temp: 86.5, keepalive: 10, interval: 2.0 },
+    services: { mosquitto: true, kafka: true, kafka_ui: true },
+    processes: {
+      sensor:  { running: false, pid: null, uptime_s: 0 },
+      bridge:  { running: false, pid: null, uptime_s: 0 },
+      alert1:  { running: false, pid: null, uptime_s: 0 },
+      alert2:  { running: false, pid: null, uptime_s: 0 },
+      storage: { running: false, pid: null, uptime_s: 0 },
+    },
+    metrics: {
+      bridge_count: 0, alert_count: 0, storage_count: 0, last_latency_ms: null,
+      partitions: {
+        "sensor-01": { "0": 0, "1": 0, "2": 0, last: null },
+        "sensor-02": { "0": 0, "1": 0, "2": 0, last: null },
+        "sensor-03": { "0": 0, "1": 0, "2": 0, last: null },
+        "NONE":      { "0": 0, "1": 0, "2": 0, last: null },
+      },
+      sensors: {
+        "sensor-01": { seq: 0, temp: null, status: "IDLE", overheat: false, ts: null },
+        "sensor-02": { seq: 0, temp: null, status: "IDLE", overheat: false, ts: null },
+        "sensor-03": { seq: 0, temp: null, status: "IDLE", overheat: false, ts: null },
+      },
+      rebalance: { alert1: [], alert2: [] },
+      lwt_events: [],
+    },
+    lwt_elapsed_s: null,
+    storage_file_lines: 0,
+    _sim_killed_at: null,
+    _sim_storage_backlog: [],
+    _sim_storage_lines_buf: [],
+  };
+}
+
+let simState = createInitialSimState();
+
+function nowHMS() {
+  return new Date().toTimeString().slice(0, 8);
+}
+
+function pushLabLog(role, text) {
+  labLastLogId += 1;
+  labLogs.push({ id: labLastLogId, ts: nowHMS(), role, text });
+  if (labLogs.length > 400) labLogs = labLogs.slice(-400);
+}
+
+function updateSimRebalance() {
+  const a1 = simState.processes.alert1.running;
+  const a2 = simState.processes.alert2.running;
+  if (a1 && a2) {
+    simState.metrics.rebalance.alert1 = ["iot.temperature[P0]", "iot.temperature[P1]", "iot.device.status[P0]"];
+    simState.metrics.rebalance.alert2 = ["iot.temperature[P2]"];
+    pushLabLog("alert1", ">>> [REBALANCE - ASSIGNED] alert1 duoc giao: P0, P1");
+    pushLabLog("alert2", ">>> [REBALANCE - ASSIGNED] alert2 duoc giao: P2");
+  } else if (a1) {
+    simState.metrics.rebalance.alert1 = ["iot.temperature[P0]", "iot.temperature[P1]", "iot.temperature[P2]", "iot.device.status[P0]"];
+    simState.metrics.rebalance.alert2 = [];
+    pushLabLog("alert1", ">>> [REBALANCE - ASSIGNED] alert1 duoc giao: P0, P1, P2");
+  } else if (a2) {
+    simState.metrics.rebalance.alert1 = [];
+    simState.metrics.rebalance.alert2 = ["iot.temperature[P0]", "iot.temperature[P1]", "iot.temperature[P2]"];
+  } else {
+    simState.metrics.rebalance.alert1 = [];
+    simState.metrics.rebalance.alert2 = [];
+  }
+}
+
+function simDesiredRoles(step) {
+  if (step === 1) return ["bridge", "sensor"];
+  if (step === 2) return ["bridge", "sensor", "alert1", "storage"];
+  if (step === 3) return ["bridge", "sensor", "alert1", "storage"];
+  return ["bridge", "sensor", "alert1", "alert2"];
+}
+
+function simTick() {
+  if (labMode !== "sim") return;
+  const p = simState.processes;
+  for (const k of Object.keys(p)) {
+    if (p[k].running) p[k].uptime_s = +(p[k].uptime_s + 1.4).toFixed(1);
+  }
+
+  // Handle simulated LWT countdown (15s real -> ~6s accelerated for smooth learning)
+  if (simState._sim_killed_at !== null) {
+    const el = +((Date.now() - simState._sim_killed_at) / 1000).toFixed(1);
+    simState.lwt_elapsed_s = +(el * 2.5).toFixed(1);
+    if (simState.lwt_elapsed_s >= 15.0) {
+      simState._sim_killed_at = null;
+      simState.lwt_elapsed_s = null;
+      for (const dev of ["sensor-01", "sensor-02", "sensor-03"]) {
+        simState.metrics.sensors[dev].status = "OFFLINE (LWT!)";
+        simState.metrics.lwt_events.push({ ts: nowHMS(), device: dev });
+        if (p.alert1.running || p.alert2.running) {
+          pushLabLog("alert1", `[LWT CANH BAO MAT KET NOI] ${dev} DA NGUNG HOAT DONG! (unexpected_disconnect_lwt)`);
+        }
+      }
+      simState.metrics.lwt_events = simState.metrics.lwt_events.slice(-6);
+    }
+  }
+
+  // Generate sensor readings when sensor is running
+  if (p.sensor.running) {
+    const devs = ["sensor-01", "sensor-02", "sensor-03"];
+    const fixedP = { "sensor-01": "0", "sensor-02": "1", "sensor-03": "2" };
+    for (const dev of devs) {
+      const s = simState.metrics.sensors[dev];
+      s.seq += 1;
+      const isSpike = simState.config.spike_sensor === dev;
+      const temp = isSpike
+        ? +(simState.config.spike_temp + (Math.random() * 2.2 - 0.8)).toFixed(2)
+        : +(30 + 4 * Math.sin(s.seq * 0.45) + (Math.random() - 0.5)).toFixed(2);
+      s.temp = temp;
+      s.overheat = temp > 80;
+      s.status = "ONLINE";
+      s.ts = nowHMS();
+      pushLabLog("sensor", `[SEND] ${dev} | Seq=${String(s.seq).padStart(3,"0")} | Temp=${temp.toFixed(2)}°C -> iot/sensors/${dev}/temp${s.overheat ? " [QUA NHIET!]" : ""}`);
+
+      if (p.bridge.running) {
+        const part = simState.config.no_key ? String(Math.floor(Math.random() * 3)) : fixedP[dev];
+        const keyStr = simState.config.no_key ? "NONE" : dev;
+        const b = simState.metrics.partitions[keyStr];
+        b[part] += 1;
+        b.last = Number(part);
+        simState.metrics.bridge_count += 1;
+        const off = simState.metrics.bridge_count - 1;
+        pushLabLog("bridge", `[KAFKA OK] Topic=iot.temperature | Key=${keyStr} -> Partition=${part} | Offset=${off}`);
+
+        const latency = +(4 + Math.random() * 14).toFixed(1);
+        simState.metrics.last_latency_ms = latency;
+
+        if (p.alert1.running || p.alert2.running) {
+          simState.metrics.alert_count += 1;
+          const target = (p.alert2.running && part === "2") ? "alert2" : (p.alert1.running ? "alert1" : "alert2");
+          if (s.overheat) {
+            pushLabLog(target, `[CANH BAO QUA NHIET] ${dev} | Seq=${String(s.seq).padStart(3,"0")} | Temp=${temp.toFixed(2)}°C (> 80°C) | P${part}@${off}`);
+          } else {
+            pushLabLog(target, `[BINH THUONG] ${dev} | Seq=${String(s.seq).padStart(3,"0")} | Temp=${temp.toFixed(2)}°C | P${part}@${off} | Latency=${latency}ms`);
+          }
+        }
+
+        const rec = { partition: Number(part), offset: off, latency_ms: latency, device_id: dev, seq: s.seq, temp, unit: "C" };
+        if (p.storage.running) {
+          simState.metrics.storage_count += 1;
+          simState._sim_storage_lines_buf.push(JSON.stringify(rec));
+          simState.storage_file_lines = simState._sim_storage_lines_buf.length;
+          pushLabLog("storage", `[DA LUU DB] ${dev} | Seq=${String(s.seq).padStart(3,"0")} | Temp=${temp.toFixed(2)}°C | P${part}@${off}`);
+        } else {
+          simState._sim_storage_backlog.push(rec);
+        }
+      }
+    }
+  }
+
+  labState = simState;
+  if (activeChapter === "lab") renderLabLiveOnly();
+}
+
+function startSimLoop() {
+  if (!simTickTimer) simTickTimer = setInterval(simTick, 1400);
+}
+
+async function initBackendConnection() {
+  if (window.location.protocol === "file:") {
+    switchToSimMode();
+    return;
+  }
+  try {
+    const res = await fetch("/api/state?since=0", { cache: "no-store" });
+    if (!res.ok) throw new Error("not ok");
+    const data = await res.json();
+    if (typeof data.current_step !== "number") throw new Error("invalid");
+    labMode = "live";
+    labState = data;
+    if (Array.isArray(data.logs)) {
+      labLogs = data.logs;
+      labLastLogId = data.last_log_id || 0;
+    }
+    document.getElementById("kafkaUiBtn").style.display = "inline-flex";
+    document.getElementById("kafkaUiBtn").href = `${window.location.protocol}//${window.location.hostname}:8080`;
+    updateBackendBadge();
+    if (!labPollTimer) labPollTimer = setInterval(pollRealBackend, 750);
+    if (activeChapter === "lab") renderChapter();
+  } catch {
+    switchToSimMode();
+  }
+}
+
+function switchToSimMode() {
+  labMode = "sim";
+  labState = simState;
+  startSimLoop();
+  updateBackendBadge();
+  if (activeChapter === "lab") renderChapter();
+}
+
+async function pollRealBackend() {
+  if (labMode !== "live") return;
+  try {
+    const res = await fetch(`/api/state?since=${labLastLogId}`, { cache: "no-store" });
+    const data = await res.json();
+    labState = data;
+    if (Array.isArray(data.logs) && data.logs.length) {
+      for (const l of data.logs) {
+        if (l.id > labLastLogId) { labLogs.push(l); labLastLogId = l.id; }
+      }
+      if (labLogs.length > 500) labLogs = labLogs.slice(-500);
+    }
+    if (activeChapter === "lab") renderLabLiveOnly();
+  } catch {
+    // Keep last state
+  }
+}
+
+function updateBackendBadge() {
+  const el = document.getElementById("backendBadge");
+  if (!el) return;
+  if (labMode === "live") {
+    el.className = "pill pill-ok";
+    el.innerHTML = `<span class="dot ok"></span><span>Docker Lab Thật (:8090)</span>`;
+  } else {
+    el.className = "pill pill-info";
+    el.innerHTML = `<span class="dot"></span><span>Chế độ Mô phỏng Offline</span>`;
+  }
+}
+
+async function labAction(endpoint, payload = {}) {
+  if (labMode === "live") {
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data && typeof data.current_step === "number") {
+        labState = data;
+        if (Array.isArray(data.logs)) {
+          for (const l of data.logs) {
+            if (l.id > labLastLogId) { labLogs.push(l); labLastLogId = l.id; }
+          }
+        }
+        renderChapter();
+      }
+    } catch (e) {
+      pushLabLog("system", "Lỗi gọi API: " + e.message);
+    }
+    return;
+  }
+
+  // Simulator equivalent
+  const p = simState.processes;
+  const setRun = (role, on) => {
+    p[role].running = on;
+    p[role].pid = on ? (1000 + Math.floor(Math.random() * 8000)) : null;
+    if (!on) p[role].uptime_s = 0;
+  };
+
+  if (endpoint === "/api/step") {
+    const s = payload.step || 1;
+    simState.current_step = s;
+    simState._sim_killed_at = null;
+    simState.lwt_elapsed_s = null;
+    simState.config.no_key = false;
+    if (s !== 2) simState.config.spike_sensor = null;
+    const desired = simDesiredRoles(s);
+    for (const r of Object.keys(p)) setRun(r, desired.includes(r));
+    simState.status = "running";
+    simState.paused_roles = [];
+    pushLabLog("system", `🧭 Chuyển sang Bước ${s} (${desired.join(", ")})`);
+    updateSimRebalance();
+  } else if (endpoint === "/api/pause") {
+    const running = Object.keys(p).filter(r => p[r].running);
+    simState.paused_roles = running.length ? running : simDesiredRoles(simState.current_step);
+    for (const r of running) setRun(r, false);
+    simState.status = "paused";
+    pushLabLog("system", `⏸ Đã tạm dừng ở Bước ${simState.current_step}`);
+  } else if (endpoint === "/api/resume") {
+    const roles = simState.paused_roles.length ? simState.paused_roles : simDesiredRoles(simState.current_step);
+    for (const r of roles) setRun(r, true);
+    simState.status = "running";
+    simState.paused_roles = [];
+    pushLabLog("system", `▶ Tiếp tục Bước ${simState.current_step}`);
+    updateSimRebalance();
+  } else if (endpoint === "/api/reset") {
+    simState = createInitialSimState();
+    labLogs = [];
+    labLastLogId = 0;
+    pushLabLog("system", "🔄 Đã Reset sạch toàn bộ tiến trình và dữ liệu.");
+  } else if (endpoint === "/api/config/key") {
+    simState.config.no_key = Boolean(payload.no_key);
+    for (const k of Object.keys(simState.metrics.partitions)) {
+      simState.metrics.partitions[k] = { "0": 0, "1": 0, "2": 0, last: null };
+    }
+    pushLabLog("system", simState.config.no_key ? "🎲 Tắt Partition Key (--no-key)" : "🔑 Bật Partition Key (device_id)");
+  } else if (endpoint === "/api/config/spike") {
+    simState.config.spike_sensor = payload.enabled ? (payload.sensor_id || "sensor-03") : null;
+    pushLabLog("system", payload.enabled ? "🔥 Bật quá nhiệt 86.5°C cho sensor-03" : "❄️ Trả nhiệt độ bình thường");
+  } else if (endpoint === "/api/component") {
+    const { role, action } = payload;
+    if (action === "start" || action === "restart") {
+      setRun(role, true);
+      if (role === "sensor") { simState._sim_killed_at = null; simState.lwt_elapsed_s = null; }
+      if (role === "storage" && simState._sim_storage_backlog.length) {
+        const missed = simState._sim_storage_backlog.splice(0);
+        pushLabLog("storage", `♻️ Đang đọc bù (Replay) ${missed.length} bản tin bị lỡ từ Kafka...`);
+        for (const rec of missed) {
+          simState.metrics.storage_count += 1;
+          simState._sim_storage_lines_buf.push(JSON.stringify(rec));
+          pushLabLog("storage", `[DA LUU DB - REPLAY] ${rec.device_id} | Seq=${String(rec.seq).padStart(3,"0")} | P${rec.partition}@${rec.offset}`);
+        }
+        simState.storage_file_lines = simState._sim_storage_lines_buf.length;
+      }
+      if (role === "alert1" || role === "alert2") updateSimRebalance();
+    } else if (action === "stop") {
+      setRun(role, false);
+      if (role === "sensor") {
+        for (const dev of Object.keys(simState.metrics.sensors)) simState.metrics.sensors[dev].status = "OFFLINE_GRACEFUL";
+      }
+      if (role === "alert1" || role === "alert2") updateSimRebalance();
+      pushLabLog("system", `⏹ Đã dừng an toàn ${role}`);
+    } else if (action === "kill") {
+      setRun(role, false);
+      if (role === "sensor") {
+        simState._sim_killed_at = Date.now();
+        simState.lwt_elapsed_s = 0;
+        pushLabLog("system", "⚡ Đã rút điện Sensor (kill -9)! Chờ ~15s (1.5×keepalive) để Mosquitto kích hoạt LWT...");
+      }
+    }
+  }
+  labState = simState;
+  renderChapter();
+}
+
+async function openStoragePreview() {
+  const pre = document.getElementById("storagePre");
+  if (labMode === "live") {
+    try {
+      const res = await fetch("/api/storage");
+      const data = await res.json();
+      pre.textContent = data.lines.length ? data.lines.join("\n") : "(Chưa có dữ liệu trong telemetry_storage.jsonl)";
+    } catch {
+      pre.textContent = "Không đọc được /api/storage";
+    }
+  } else {
+    const lines = simState._sim_storage_lines_buf.slice(-30);
+    pre.textContent = lines.length ? lines.join("\n") : "(Chưa có dữ liệu mô phỏng — hãy chạy Bước 2 hoặc Bước 3)";
+  }
+  openModal("storageModal");
+}
+
+// =========================================================================
+// 3. CONTENT DATASETS (FLOW, HISTORY, CODE, GLOSSARY, DEFENSE)
+// =========================================================================
+const FLOW_SCENARIOS = {
+  normal: {
+    label: "🟢 Chuẩn (30.5°C · có Key)",
+    steps: [
+      { who: "Cảm biến sensor-01", topic: "iot/sensors/sensor-01/temp",
+        action: "Đo nhiệt độ 30.5°C, đóng gói JSON rồi gửi gói MQTT PUBLISH (QoS 1) lên Mosquitto.",
+        deep: "Trước khi kết nối, sensor.py đã gọi will_set() để cài LWT phòng mất nguồn. Keep-Alive=10s đảm bảo điểm danh định kỳ.",
+        packet: 'Protocol : MQTT v3.1.1 (QoS 1)\nTopic    : iot/sensors/sensor-01/temp\nPayload  : {"device_id":"sensor-01","seq":1,"temp":30.5,"unit":"C","ts":1732520001.2}' },
+      { who: "Mosquitto Broker (:1883)", topic: "PUBACK + Chuyển tiếp",
+        action: "Trả gói PUBACK xác nhận cho sensor-01, khớp Wildcard 'iot/sensors/+/temp' rồi chuyển ngay cho Bridge.",
+        deep: "Nhờ bật persistence true trong mosquitto.conf và clean_session=False ở Bridge, nếu Bridge rớt mạng tạm thì Mosquitto giữ hộ tin QoS 1 trên đĩa.",
+        packet: '1. Trả về : PUBACK -> sensor-01\n2. Khớp   : iot/sensors/+/temp -> mqtt-kafka-bridge\n3. Session: Persistent Session (clean_session=False)' },
+      { who: "Cầu nối bridge.py", topic: "Làm giàu & gắn Key",
+        action: "Cắt 'sensor-01' từ tên topic làm Partition Key, chèn thêm bridge_ts (Data Enrichment) rồi đẩy vào Kafka.",
+        deep: "Kafka Producer bật enable.idempotence=True và acks=all để chống mất tin và chống ghi trùng khi mạng lag.",
+        packet: 'Kafka Topic : iot.temperature\nKey         : "sensor-01" (giữ cố định 1 Partition)\nValue       : {..., "temp": 30.5, "bridge_ts": 1732520001.215}' },
+      { who: "Apache Kafka (:9092 · KRaft)", topic: "Partition 0 · Offset @0",
+        action: "Băm Key 'sensor-01' bằng Murmur2 Hash ➔ lưu bền vào Partition 0, đánh số Offset @0 trên đĩa.",
+        deep: "Kafka 3.9 chạy KRaft bỏ ZooKeeper. Ghi tuần tự (Sequential I/O) + Zero-Copy giúp đạt thông lượng cực lớn mà vẫn giữ dữ liệu để Replay.",
+        packet: 'Cluster   : KRaft Single-Node\nPartition : Partition 0 (cố định cho sensor-01)\nOffset    : @0 (Append-only Commit Log)' },
+      { who: "2 Consumer Group độc lập", topic: "Alert & Storage",
+        action: "Alert Group kiểm tra 30.5°C ≤ 80°C (Bình thường); Storage Group ghi ra file JSONL rồi tự Commit Offset.",
+        deep: "Cả 2 nhóm cùng đọc Offset @0 độc lập. Đặt enable.auto.commit=False để chỉ xác nhận đã đọc SAU KHI lưu thành công.",
+        packet: '[Alert]   ✅ [BINH THUONG] sensor-01 | 30.5°C | P0@0\n[Storage] 💾 [DA LUU DB]   telemetry_storage.jsonl (Offset committed)' },
+    ]
+  },
+  spike: {
+    label: "🔥 Quá nhiệt 86.5°C · --no-key",
+    steps: [
+      { who: "Cảm biến sensor-03", topic: "iot/sensors/sensor-03/temp",
+        action: "Đo thấy 86.5°C (> ngưỡng 80°C) ➔ gửi gấp gói MQTT PUBLISH (QoS 1).",
+        deep: "Kích hoạt bằng cờ --spike-sensor sensor-03 --spike-temp 86.5 trong sensor.py.",
+        packet: 'Topic   : iot/sensors/sensor-03/temp\nPayload : {"device_id":"sensor-03","seq":12,"temp":86.5,"unit":"C"}' },
+      { who: "Mosquitto Broker (:1883)", topic: "PUBACK ➔ Bridge",
+        action: "Xác nhận PUBACK và đẩy tức thì tới Bridge (Mosquitto không đọc nội dung JSON bên trong).",
+        deep: "Nhiệm vụ của Broker biên chỉ là định tuyến nhanh, nhẹ, ổn định — logic nghiệp vụ để phía sau Kafka xử lý.",
+        packet: 'PUBACK ──▶ sensor-03\nRoute  ──▶ mqtt-kafka-bridge' },
+      { who: "Cầu nối bridge.py (--no-key)", topic: "Key = NONE",
+        action: "Chế độ --no-key gửi tin vào Kafka mà KHÔNG gắn Partition Key.",
+        deep: "Thí nghiệm này chứng minh vai trò của Key: không có Key, Kafka phân phối tròn/ngẫu nhiên qua các Partition.",
+        packet: 'Kafka Topic : iot.temperature\nKey         : NONE (--no-key)\nValue       : {"device_id":"sensor-03","seq":12,"temp":86.5}' },
+      { who: "Apache Kafka (:9092)", topic: "Rải qua P0 / P1 / P2",
+        action: "Tin Seq=12 rơi vào P2, tin Seq=13 rơi vào P1 ➔ mất đảm bảo thứ tự cho sensor-03!",
+        deep: "Kafka chỉ giữ thứ tự TRONG 1 Partition. Vì vậy hệ thống IoT thực tế luôn phải đặt Key = device_id.",
+        packet: 'Partition 0 : sensor-03 Seq=10\nPartition 1 : sensor-03 Seq=13\nPartition 2 : sensor-03 Seq=12 (86.5°C) <-- Rải lung tung!' },
+      { who: "Alert & Storage Groups", topic: "Cảnh báo ĐỎ!",
+        action: "Alert phát hiện 86.5°C > 80°C ➔ hú còi báo động ĐỎ ngay! Storage vẫn ghi lại đầy đủ kèm Latency.",
+        deep: "Nếu Storage tạm tắt lúc đó, Consumer Lag tăng lên và sẽ tự đọc bù toàn bộ khi bật lại.",
+        packet: '[Alert]   🔥 [CANH BAO QUA NHIET] sensor-03 | 86.50°C (> 80.0°C)\n[Storage] 💾 Đã lưu bản ghi quá nhiệt vào JSONL' },
+    ]
+  },
+  lwt: {
+    label: "⚡ Rút điện kill -9 ➔ LWT",
+    steps: [
+      { who: "Cảm biến sensor-02", topic: "Mất điện đột ngột",
+        action: "Bị ngắt cưỡng bức (kill -9) ➔ chết im lặng, KHÔNG kịp gửi gói DISCONNECT cho Mosquitto!",
+        deep: "Nếu bấm Ctrl+C, sensor gửi gói DISCONNECT làm Mosquitto HỦY LWT. Chỉ chết ngang mới kích hoạt LWT.",
+        packet: 'Sự cố     : kill -9 (Rút nguồn đột ngột)\nDISCONNECT: Không có!\nDi chúc   : Đã cài trước qua client.will_set(...)' },
+      { who: "Mosquitto Broker (:1883)", topic: "Hết 15s ➔ Phát LWT",
+        action: "Đợi quá 1.5 × Keep-Alive (15 giây) không thấy PINGREQ ➔ Mosquitto TỰ PHÁT tin nhắn di chúc OFFLINE!",
+        deep: "Bản tin LWT đặt retain=True để bất kỳ dịch vụ nào vào sau vẫn thấy ngay sensor-02 đang OFFLINE.",
+        packet: 'Timeout   : > 15s không có PINGREQ\nPublish   : iot/sensors/sensor-02/status (retain=True)\nPayload   : {"device_id":"sensor-02","status":"OFFLINE","reason":"unexpected_disconnect_lwt"}' },
+      { who: "Cầu nối bridge.py", topic: "iot.device.status",
+        action: "Bắt được tin ở đuôi '/status' ➔ chuyển sang Topic trạng thái riêng trên Kafka.",
+        deep: "Tách riêng iot.temperature (3 Partition) và iot.device.status (1 Partition) giúp phân tách luồng đo đạc và luồng sự cố.",
+        packet: 'MQTT Topic  : iot/sensors/sensor-02/status\nKafka Topic : iot.device.status\nKey         : "sensor-02"' },
+      { who: "Apache Kafka (:9092)", topic: "iot.device.status [P0]",
+        action: "Ghi chặt sự kiện mất kết nối vào lịch sử của Topic iot.device.status.",
+        deep: "Các hệ thống giám sát sau này có thể thống kê chính xác số lần mất điện của từng cảm biến.",
+        packet: 'Topic     : iot.device.status\nPartition : 0\nPayload   : {"device_id":"sensor-02","status":"OFFLINE","reason":"unexpected_disconnect_lwt"}' },
+      { who: "Alert Consumer Group", topic: "Báo động Mất kết nối",
+        action: "Alert nhận được status='OFFLINE' ➔ in ngay cảnh báo đỏ [LWT CANH BAO MAT KET NOI]!",
+        deep: "Kết hợp LWT (MQTT) + lưu trữ & phân phối sự kiện (Kafka) giải quyết triệt để bài toán giám sát sức khỏe thiết bị biên.",
+        packet: '[Alert] 🚨 [LWT CANH BAO MAT KET NOI] sensor-02 DA NGUNG HOAT DONG!' },
+    ]
+  }
+};
+
+const FLOW_STEP_CODE = [
+  { file: "sensor.py", note: "Cài di chúc LWT trước connect(), sau đó publish JSON kèm QoS 1.",
+    code: 'client = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION2, client_id="sensor-01")\nclient.will_set("iot/sensors/sensor-01/status", payload=lwt_payload, qos=1, retain=True)\nclient.connect("localhost", 1883, keepalive=10)\nclient.loop_start()\nclient.publish("iot/sensors/sensor-01/temp", json.dumps(payload), qos=1)' },
+  { file: "mosquitto/config/mosquitto.conf", note: "Mở cổng 1883 và bật persistence để lưu hàng đợi QoS 1/2 xuống đĩa.",
+    code: 'listener 1883 0.0.0.0\nallow_anonymous true\npersistence true\npersistence_location /mosquitto/data/\nlog_dest stdout' },
+  { file: "bridge.py", note: "Subscribe wildcard với clean_session=False, thêm bridge_ts và key=device_id.",
+    code: 'mqtt_client = mqtt.Client(client_id="mqtt-kafka-bridge", clean_session=False)\nmqtt_client.subscribe([("iot/sensors/+/temp", 1), ("iot/sensors/+/status", 1)])\n\ndef on_message(client, userdata, msg):\n    device_id = msg.topic.split("/")[2]\n    data = json.loads(msg.payload.decode())\n    data["bridge_ts"] = round(time.time(), 3)\n    producer.produce(topic="iot.temperature", key=device_id.encode(), value=json.dumps(data).encode())' },
+  { file: "docker-compose.yml", note: "Kafka 3.9 chạy chế độ KRaft không cần ZooKeeper, chia sẵn 3 Partition.",
+    code: 'KAFKA_NODE_ID: 1\nKAFKA_PROCESS_ROLES: broker,controller\nKAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093\nKAFKA_LISTENERS: PLAINTEXT://kafka:29092,CONTROLLER://kafka:29093,PLAINTEXT_HOST://0.0.0.0:9092\nKAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092\nKAFKA_NUM_PARTITIONS: 3' },
+  { file: "consumer.py", note: "Tắt auto commit để chỉ đánh dấu Offset sau khi đã xử lý/ghi file xong.",
+    code: 'consumer = Consumer({\n    "bootstrap.servers": "localhost:9092",\n    "group.id": "db-writer-group",\n    "enable.auto.commit": False,\n})\nconsumer.subscribe(["iot.temperature", "iot.device.status"], on_assign=on_assign, on_revoke=on_revoke)\nmsg = consumer.poll(1.0)\n# ... xử lý hoặc ghi telemetry_storage.jsonl ...\nconsumer.commit(message=msg, asynchronous=False)' }
+];
+
+const ARCH_COMPARE = {
+  direct: { title: "❌ Gửi thẳng từ Cảm biến vào API / Database", tag: "Dễ mất tin & quá tải",
+    pros: ["Đơn giản khi chỉ test 1–2 cảm biến."],
+    cons: ["DB bảo trì 15s = mất sạch dữ liệu đo.", "HTTP quá nặng cho chip IoT yếu/tốn pin.", "Thêm app phân tích mới phải sửa lại code cảm biến.", "Không biết cảm biến mất nguồn đột ngột."] },
+  mqtt_only: { title: "⚠️ Chỉ dùng MQTT Broker (Mosquitto)", tag: "Tốt ở biên, yếu lưu trữ",
+    pros: ["Siêu nhẹ, có sẵn QoS, Wildcard, Retained và LWT."],
+    cons: ["Không phải kho Commit Log để đọc lại lịch sử (Replay).", "App phía sau sập lâu dễ tràn bộ đệm.", "Không có hệ sinh thái Stream Processing mạnh như Kafka."] },
+  kafka_only: { title: "⚠️ Nối cảm biến thẳng vào Kafka", tag: "Quá nặng cho thiết bị biên",
+    pros: ["Lưu trữ siêu bền, Replay & Rebalance mạnh."],
+    cons: ["Giao thức phức tạp, vi điều khiển nhỏ khó chạy nổi.", "Không có LWT, Retained hay Wildcard (+/#) cho IoT.", "Hàng vạn kết nối thiết bị chập chờn gây nặng cụm Kafka."] },
+  hybrid: { title: "✅ Kết hợp MQTT (Mosquitto) + Bridge + Kafka", tag: "Chuẩn công nghiệp Edge-to-Cloud",
+    pros: ["MQTT tối ưu cho thiết bị biên yếu; Kafka tối ưu lưu trữ & phân phối lõi.", "Tách rời hoàn toàn thiết bị khỏi các microservice phía sau.", "Đạt đủ: giữ thứ tự (Key), chịu lỗi (Replay), chia tải (Rebalance) và báo rút điện (LWT)."],
+    cons: ["Cần duy trì thêm lớp Bridge ở giữa và xử lý chống trùng (Idempotency) ở Consumer."] }
+};
+
+const UNDER_THE_HOOD = {
+  mqtt_qos: {
+    tab: "1. MQTT PUBLISH & QoS 0/1/2",
+    title: "Bên trong client.publish() & QoS 0, 1, 2 (Lưu ý: MQTT KHÔNG có QoS 3!)",
+    caller: 'client.publish("iot/sensors/sensor-01/temp", json.dumps(payload), qos=1)',
+    summary: "Trong gói tin MQTT chỉ có đúng 2 bit biểu diễn QoS: 00 = QoS 0, 01 = QoS 1, 10 = QoS 2 (còn 11 bị chuẩn MQTT cấm dùng nên KHÔNG có QoS 3!).",
+    wire: [
+      "=== Cấu trúc gói byte thật gửi qua TCP ===",
+      "Byte 1 (Fixed Header) : [0011 = PUBLISH] [DUP:1bit] [QoS:2bit (00|01|10)] [RETAIN:1bit]",
+      "Byte 2                : Remaining Length (độ dài phần còn lại)",
+      "Variable Header       : Topic ('iot/sensors/sensor-01/temp') + Packet_ID (2 byte, chỉ có khi QoS >= 1)",
+      "Payload               : Chuỗi JSON UTF-8 ('{\"device_id\":\"sensor-01\",\"temp\":30.5}')"
+    ].join("\n"),
+    pseudo: [
+      "# === MÃ GIẢ BÊN TRONG paho-mqtt (Client) & Mosquitto (Broker) ===",
+      "def send_publish(topic, payload, qos):",
+      "    if qos == 0:",
+      "        # Mức 0 (At most once): Đẩy thẳng qua TCP, xong quên luôn!",
+      "        tcp_send(type=PUBLISH, qos=0, topic=topic, data=payload)",
+      "        return  # Mất gói trên Wi-Fi thì mất luôn, không có Packet_ID",
+      "",
+      "    packet_id = next_id()  # Đánh mã số gói tin (1..65535) để theo dõi",
+      "",
+      "    if qos == 1:",
+      "        # Mức 1 (At least once — mặc định của đồ án):",
+      "        inflight[packet_id] = (topic, payload)     # 1. Lưu tạm vào bộ nhớ chờ",
+      "        tcp_send(type=PUBLISH, qos=1, pid=packet_id, topic=topic, data=payload)",
+      "        # -> Mosquitto nhận xong: đẩy ngay cho Bridge, rồi gửi trả PUBACK(pid)",
+      "        # -> Nếu chờ lâu chưa thấy PUBACK: gửi lại gói này với cờ DUP=1 (nên có thể trùng!)",
+      "        # -> Khi nhận được PUBACK(packet_id): del inflight[packet_id] -> XONG!",
+      "",
+      "    if qos == 2:",
+      "        # Mức 2 (Exactly once — bắt tay 4 bước, chậm nhất nhưng không bao giờ trùng):",
+      "        # Bước 1 (Client -> Broker): PUBLISH(pid)  [Broker lưu pid vào received_ids, CHƯA xóa]",
+      "        # Bước 2 (Broker -> Client): PUBREC(pid)   [Báo: tôi đã ghi nhận pid này]",
+      "        # Bước 3 (Client -> Broker): PUBREL(pid)   [Báo: tôi đã biết ông nhận, hãy giải phóng pid]",
+      "        # Bước 4 (Broker -> Client): PUBCOMP(pid)  [Broker xóa pid, đảm bảo phát ĐÚNG 1 LẦN!]"
+    ].join("\n")
+  },
+  mqtt_lwt: {
+    tab: "2. Keep-Alive & LWT (will_set)",
+    title: "Bên trong Mosquitto: Cách Keep-Alive & 'Di chúc' LWT hoạt động",
+    caller: 'client.will_set("iot/sensors/sensor-01/status", lwt_json, qos=1, retain=True)\nclient.connect("localhost", 1883, keepalive=10)',
+    summary: "Mosquitto giữ một bảng hồ sơ theo từng client_id chứa: thời điểm lần cuối thấy thiết bị sống (last_seen) và bản tin di chúc (will_msg). Quá 1.5 × keepalive mà không thấy động tĩnh là Broker tự phát will_msg!",
+    wire: [
+      "Gói CONNECT đầu tiên : [client_id='sensor-01'] [keepalive=10] [will_flag=1] [will_topic] [will_payload]",
+      "Gói điểm danh định kỳ: Client --(PINGREQ 2 byte)--> Mosquitto --(PINGRESP 2 byte)--> Client",
+      "Tắt lịch sự (Ctrl+C) : Client --(DISCONNECT 2 byte)--> Mosquitto (Xóa bỏ will_msg!)"
+    ].join("\n"),
+    pseudo: [
+      "# === MÃ GIẢ BÊN TRONG MOSQUITTO BROKER (C viết dạng Python dễ hiểu) ===",
+      "def on_client_connect(packet):",
+      "    sessions[packet.client_id] = {",
+      "        'keepalive': packet.keepalive,   # 10 giây",
+      "        'last_seen': time.time(),",
+      "        'will_msg':  packet.will_msg,    # Lưu 'di chúc' gửi kèm lúc connect()",
+      "    }",
+      "",
+      "def on_any_packet_from_client(client_id, packet):",
+      "    sessions[client_id]['last_seen'] = time.time()  # Reset đồng hồ sống!",
+      "    if packet.type == PINGREQ:",
+      "        tcp_send(client_id, PINGRESP)",
+      "    elif packet.type == DISCONNECT:                 # Bấm Ctrl+C tắt lịch sự",
+      "        sessions[client_id]['will_msg'] = None      # HỦY DI CHÚC!",
+      "        close_socket(client_id)",
+      "",
+      "# Vòng lặp canh giờ chạy liên tục trong Mosquitto:",
+      "def watchdog_loop():",
+      "    for cid, s in sessions.items():",
+      "        if time.time() - s['last_seen'] > s['keepalive'] * 1.5:  # > 15 giây!",
+      "            close_socket(cid)                        # Coi như đã rút điện (kill -9)!",
+      "            if s['will_msg'] is not None:",
+      "                broker_publish(s['will_msg'])        # TỰ PHÁT TIN OFFLINE (LWT)!"
+    ].join("\n")
+  },
+  mqtt_sub: {
+    tab: "3. Wildcard & Persistent Session",
+    title: "Bên trong Mosquitto: Khớp Wildcard (+/#) & Lưu hàng đợi khi Bridge rớt mạng",
+    caller: 'mqtt.Client(client_id="mqtt-kafka-bridge", clean_session=False)\nclient.subscribe("iot/sensors/+/temp", qos=1)',
+    summary: "Khi Bridge tạm rớt mạng nhưng bật clean_session=False, Mosquitto không vứt tin QoS 1/2 mà bỏ vào hàng đợi offline_queue trên ổ đĩa (/mosquitto/data) để giao bù ngay khi Bridge nối lại.",
+    wire: [
+      "mosquitto.conf: persistence true | persistence_location /mosquitto/data/",
+      "Cây đăng ký   : subscriptions['mqtt-kafka-bridge'] = [('iot/sensors/+/temp', qos=1)]"
+    ].join("\n"),
+    pseudo: [
+      "# === MÃ GIẢ BÊN TRONG MOSQUITTO KHI CÓ TIN PUBLISH TỚI ===",
+      "def route_message(topic, payload, qos):",
+      "    for client_id, sub_list in subscriptions.items():",
+      "        if any(topic_matches(pattern, topic) for pattern, _ in sub_list):",
+      "            if is_online(client_id):",
+      "                send_now(client_id, topic, payload, qos)",
+      "            elif sessions[client_id].clean_session == False and qos >= 1:",
+      "                # Bridge đang mất mạng tạm thời -> Lưu vào đĩa chờ giao bù!",
+      "                offline_queue[client_id].append((topic, payload, qos))",
+      "                save_to_disk('/mosquitto/data/mosquitto.db')",
+      "",
+      "def on_bridge_reconnect(client_id):",
+      "    # Khi Bridge bật lại với đúng client_id='mqtt-kafka-bridge':",
+      "    while offline_queue[client_id]:",
+      "        send_now(client_id, *offline_queue[client_id].pop(0))  # Giao bù 100%!"
+    ].join("\n")
+  },
+  kafka_prod: {
+    tab: "4. Kafka Producer (Key & Idempotence)",
+    title: "Bên trong bridge.py + Kafka Producer: Băm Key, Gom Batch & Chống ghi trùng",
+    caller: 'producer.produce(topic="iot.temperature", key=b"sensor-01", value=out_bytes)',
+    summary: "Producer không gửi lẻ từng gói ngay lập tức: nó băm Key bằng Murmur2 để chọn cố định 1 Partition, gom batch vài mili-giây (linger.ms=10), và gắn (producer_id, seq_num) để Kafka Broker chống ghi trùng khi retry.",
+    wire: [
+      "Partitioner  : hash = murmur2(b'sensor-01') % 3  --> Luôn ra cùng 1 Partition!",
+      "Idempotence  : Header kèm [Producer_ID=42] [Sequence_Number=105] [acks='all']"
+    ].join("\n"),
+    pseudo: [
+      "# === MÃ GIẢ BÊN TRONG CONFLUENT-KAFKA PRODUCER & KAFKA BROKER ===",
+      "def produce(topic, key, value):",
+      "    if key is not None:",
+      "        partition = murmur2_hash(key) % 3    # Cố định 1 làn cho sensor-01!",
+      "    else:",
+      "        partition = sticky_round_robin()     # --no-key: rải sang P0, P1, P2!",
+      "",
+      "    batch_buffer[(topic, partition)].append((key, value))",
+      "    # Chờ tối đa linger.ms=10ms để gom nhiều tin gửi chung 1 lần (tăng tốc!)",
+      "",
+      "# Phía Kafka Broker khi nhận batch có enable.idempotence=True:",
+      "def broker_handle_produce(producer_id, seq_num, partition, records):",
+      "    if seq_num <= last_seq_seen[(producer_id, partition)]:",
+      "        return 'OK_DUPLICATE_IGNORED'  # Đã ghi rồi do mạng lag retry -> BỎ QUA!",
+      "    offset = append_to_disk_log(partition, records)",
+      "    wait_until_all_ISR_replicated()    # acks='all'",
+      "    last_seq_seen[(producer_id, partition)] = seq_num",
+      "    return ('OK', partition, offset)   # Gọi callback delivery_report() ở bridge.py"
+    ].join("\n")
+  },
+  kafka_log: {
+    tab: "5. Kafka Lưu Đĩa (Commit Log & Zero-Copy)",
+    title: "Bên trong Kafka Broker: Lưu file tuần tự (.log) & Đọc nhanh ngang RAM",
+    caller: "Volume: kafka_data:/var/lib/kafka/data/iot.temperature-0/",
+    summary: "Kafka lưu mỗi Partition thành thư mục chứa các tệp Segment (.log và .index). Nó CHỈ ghi nối tiếp vào cuối file (không bao giờ sửa giữa file) nên ổ cứng chạy nhanh gần ngang RAM!",
+    wire: [
+      "/var/lib/kafka/data/iot.temperature-0/",
+      "  ├── 00000000000000000000.log    (Dữ liệu nối tiếp: [off=0][off=1][off=2]...)",
+      "  ├── 00000000000000000000.index  (Bảng tra nhanh: offset -> vị trí byte trong file .log)",
+      "  └── 00000000000000000000.timeindex"
+    ].join("\n"),
+    pseudo: [
+      "# === MÃ GIẢ CÁCH KAFKA GHI & ĐỌC TRÊN Ổ ĐĨA ===",
+      "def append_to_partition(partition, key, value):",
+      "    offset = partition.next_offset",
+      "    log_file.seek_to_end()               # Chỉ ghi cuối file (Sequential I/O = siêu nhanh)",
+      "    byte_pos = log_file.write(offset, timestamp, key, value)",
+      "    index_file.record(offset, byte_pos)  # Ghi chỉ mục để sau này tìm lại tức thì",
+      "    partition.next_offset += 1",
+      "    return offset",
+      "",
+      "def serve_consumer_fetch(partition, requested_offset):",
+      "    byte_pos = index_file.binary_search(requested_offset)",
+      "    # Kỹ thuật Zero-Copy (syscall sendfile của Linux):",
+      "    # Đẩy thẳng byte từ Page Cache ổ đĩa -> Card mạng, KHÔNG copy vào RAM của JVM!",
+      "    os.sendfile(client_socket, log_file.fd, offset=byte_pos, count=max_bytes)"
+    ].join("\n")
+  },
+  kafka_cons: {
+    tab: "6. Consumer Group, Manual Commit & Rebalance",
+    title: "Bên trong consumer.py & Kafka Coordinator: Sổ Offset & Chia lại Partition",
+    caller: 'msg = consumer.poll(1.0)\n# ... lưu file JSONL ...\nconsumer.commit(message=msg, asynchronous=False)',
+    summary: "Kafka có một Topic bí mật tên '__consumer_offsets' dùng làm sổ điểm danh vị trí đọc của từng Group. Khi thêm Consumer #2 vào cùng Group, Group Coordinator tạm dừng và chia lại mảng Partition.",
+    wire: [
+      "Sổ nội bộ Kafka (__consumer_offsets):",
+      "  ('alert-service-group', 'iot.temperature', P0) -> Offset = 128",
+      "  ('db-writer-group',     'iot.temperature', P0) -> Offset = 110  (Đang trễ Lag = 18!)"
+    ].join("\n"),
+    pseudo: [
+      "# === MÃ GIẢ BÊN TRONG CONSUMER & GROUP COORDINATOR ===",
+      "def consumer_loop():",
+      "    while running:",
+      "        msg = fetch_from_kafka(partition, current_offset)",
+      "        save_to_jsonl_file(msg)                      # 1. Xử lý / Lưu DB trước",
+      "        # Nếu app bị tắt ngang Ở ĐÂY -> chưa commit -> bật lại đọc đúng msg này!",
+      "        send_offset_commit(group_id, msg.partition, msg.offset + 1)  # 2. Ghi vào __consumer_offsets",
+      "        current_offset = msg.offset + 1",
+      "",
+      "# Khi bạn mở thêm Alert #2 cùng group 'alert-service-group':",
+      "def coordinator_rebalance(group_members=['alert1', 'alert2'], partitions=['P0', 'P1', 'P2']):",
+      "    broadcast_revoke(group_members)                  # Gọi on_revoke() thu hồi làn cũ",
+      "    plan = {'alert1': ['P0', 'P1'], 'alert2': ['P2']} # Chia đều 3 làn cho 2 người",
+      "    broadcast_assign(plan)                           # Gọi on_assign() bắt đầu đọc song song!"
+    ].join("\n")
+  }
+};
+
+const TIMELINE = [
+  { year: "1999", track: "MQTT", title: "Khai sinh MQTT trên đường ống dầu sa mạc", who: "Andy Stanford-Clark (IBM) & Arlen Nipper (Arcom)",
+    summary: "Phillips 66 cần giám sát cảm biến đường ống dầu qua vệ tinh cực đắt và hay rớt mạng. Họ tạo ra giao thức siêu nhẹ tên mã 'Argo', lấy tiền tố 'MQ' theo dòng IBM MQSeries.",
+    deep: "Đây là lý do MQTT có header nhỏ nhất chỉ 2 byte và sinh ra cơ chế Keep-Alive + LWT để đối phó đường truyền vệ tinh hay đứt." },
+  { year: "2009", track: "Mosquitto", title: "Eclipse Mosquitto ra đời — chơi chữ con muỗi", who: "Roger Light",
+    summary: "Sau hội nghị OggCamp, Roger Light tự viết MQTT Broker mã nguồn mở đầu tiên bằng ngôn ngữ C vì lúc đó IBM chỉ có bản đóng (RSMB).",
+    deep: "Tên 'Mosquitto' lồng chữ MQ và TT vào từ Mosquito (con muỗi) — tượng trưng cho phần mềm siêu nhẹ, tốn cực ít RAM. Sau này trao lại cho Eclipse Foundation." },
+  { year: "2011", track: "Kafka", title: "Apache Kafka ra đời tại LinkedIn", who: "Jay Kreps, Neha Narkhede & Jun Rao",
+    summary: "LinkedIn quá tải vì log và dữ liệu hành vi thời gian thực; các hàng đợi cũ không chịu nổi. Họ mở nguồn Kafka đầu 2011 và đặt tên theo văn hào Franz Kafka (hệ thống tối ưu cho việc 'viết log').",
+    deep: "Bài báo khoa học tháng 6/2011 định hình kiến trúc Pull-based, Append-only Commit Log và Zero-Copy mà gần như mọi nền tảng streaming hiện nay học theo." },
+  { year: "2012–2014", track: "Chuẩn hóa", title: "Apache Top-Level (2012) & OASIS MQTT 3.1.1 (2014)", who: "Apache Foundation & OASIS",
+    summary: "Kafka tốt nghiệp Apache Top-Level Project (23/10/2012). MQTT được IBM mở bản quyền và trở thành chuẩn quốc tế OASIS 3.1.1 (10/2014), ISO/IEC 20922 (2016).",
+    deep: "Từ bản 3.1.1, MQTT chính thức là tên riêng độc lập (không còn coi là viết tắt của 'Message Queue' vì MQTT chạy Pub/Sub)." },
+  { year: "2019", track: "MQTT 5.0", title: "MQTT 5.0 mở rộng quy mô doanh nghiệp", who: "OASIS Technical Committee",
+    summary: "Bổ sung Shared Subscriptions (chia tải subscriber), Reason Codes chi tiết, Topic Aliases và thời hạn hết hạn bản tin.",
+    deep: "Giúp MQTT hiện đại hơn rất nhiều, nhưng để lưu log dài hạn và xử lý luồng phân tán vẫn cần kết hợp với Kafka." },
+  { year: "2020–Nay", track: "KRaft", title: "Kỷ nguyên KRaft (KIP-500) xóa bỏ ZooKeeper", who: "Cộng đồng Apache Kafka",
+    summary: "ZooKeeper từng là điểm nghẽn khi cụm Kafka mở rộng tới hàng trăm nghìn partition. KIP-500 tích hợp thuật toán Raft trực tiếp vào Kafka (KRaft).",
+    deep: "Production-ready từ Kafka 3.3, chạy ổn định ở Kafka 3.9 (bản Docker trong đồ án này) và bỏ hẳn ZooKeeper từ Kafka 4.0." }
+];
+
+const MQTT_CODES = {
+  pub: { title: "1. Cảm biến gửi nhiệt độ (Python Publisher)", desc: "Ví dụ tối giản nhất gửi dữ liệu JSON lên Mosquitto với QoS 1.",
+    points: ["client.loop_start() chạy luồng mạng nền để duy trì Keep-Alive và nhận PUBACK.", "qos=1 + wait_for_publish() đảm bảo Broker đã xác nhận nhận tin."],
+    code: 'import json, time\nimport paho.mqtt.client as mqtt\n\nclient = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION2, client_id="sensor-01", protocol=mqtt.MQTTv311)\nclient.connect("localhost", 1883, keepalive=10)\nclient.loop_start()\n\nfor seq in range(1, 6):\n    payload = {"device_id": "sensor-01", "seq": seq, "temp": 30.5 + seq, "unit": "C"}\n    info = client.publish("iot/sensors/sensor-01/temp", json.dumps(payload), qos=1)\n    info.wait_for_publish(timeout=5)\n    print("Đã gửi:", payload)\n    time.sleep(2)\n\nclient.loop_stop()\nclient.disconnect()' },
+  sub: { title: "2. Ứng dụng lắng nghe bằng Wildcard (Python Subscriber)", desc: "Nghe tất cả cảm biến chỉ bằng 1 dòng subscribe 'iot/sensors/+/temp'.",
+    points: ["Đặt client.subscribe() trong on_connect() để tự đăng ký lại khi mạng chập chờn.", "Dấu '+' khớp đúng 1 tầng (sensor-01, sensor-02...)."],
+    code: 'import json\nimport paho.mqtt.client as mqtt\n\ndef on_connect(client, userdata, flags, reason_code, properties):\n    client.subscribe("iot/sensors/+/temp", qos=1)\n\ndef on_message(client, userdata, msg):\n    data = json.loads(msg.payload.decode("utf-8"))\n    print(f"Nhận từ {msg.topic}: {data[\'temp\']}°C")\n\nclient = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION2, client_id="my-listener")\nclient.on_connect = on_connect\nclient.on_message = on_message\nclient.connect("localhost", 1883, keepalive=30)\nclient.loop_forever()' },
+  lwt: { title: "3. Cài Di chúc LWT & Persistent Session (sensor.py & bridge.py)", desc: "Cặp kỹ thuật bảo vệ độ tin cậy ở tầng MQTT.",
+    points: ["will_set() PHẢI gọi trước connect() vì LWT đi kèm ngay gói CONNECT.", "clean_session=False + client_id cố định giữ hàng đợi QoS 1/2 khi Bridge rớt mạng."],
+    code: '# Phía Cảm biến (sensor.py):\nlwt = json.dumps({"device_id": "sensor-01", "status": "OFFLINE", "reason": "unexpected_disconnect_lwt"})\nclient.will_set("iot/sensors/sensor-01/status", payload=lwt, qos=1, retain=True)\nclient.connect("localhost", 1883, keepalive=10)\n\n# Phía Bridge (bridge.py):\nbridge_mqtt = mqtt.Client(\n    callback_api_version=mqtt.CallbackAPIVersion.VERSION2,\n    client_id="mqtt-kafka-bridge",\n    clean_session=False,\n    protocol=mqtt.MQTTv311,\n)' },
+  cli: { title: "4. Mosquitto CLI (Test nhanh) & Mạch ESP32 thật (C++)", desc: "MQTT độc lập ngôn ngữ — phần Kafka phía sau không quan tâm dữ liệu đến từ Python hay ESP32.",
+    points: ["Dùng mosquitto_sub / mosquitto_pub ngay qua docker exec để kiểm tra tức thì.", "ESP32 dùng PubSubClient gửi cùng cấu trúc JSON tới cổng 1883."],
+    code: '# Terminal 1: Nghe toàn bộ topic dưới iot/sensors/#\ndocker exec -it iot-mosquitto mosquitto_sub -t "iot/sensors/#" -v\n\n# Terminal 2: Bắn thử 1 bản tin QoS 1\ndocker exec -it iot-mosquitto mosquitto_pub -t "iot/sensors/esp32-01/temp" -q 1 \\\n  -m \'{"device_id":"esp32-01","seq":1,"temp":31.8,"unit":"C"}\'\n\n// Code rút gọn trên ESP32 thật (Arduino C++ / PubSubClient):\nmqttClient.setServer("192.168.1.16", 1883);\nmqttClient.connect("esp32-01", NULL, NULL, "iot/sensors/esp32-01/status", 1, true, "{\\"status\\":\\"OFFLINE\\"}");\nmqttClient.publish("iot/sensors/esp32-01/temp", "{\\"device_id\\":\\"esp32-01\\",\\"temp\\":31.8}", false);' }
+};
+
+const KAFKA_CODES = {
+  prod: { title: "1. Kafka Producer gắn Key & Idempotence (bridge.py)", desc: "Đảm bảo không mất tin, không trùng tin và giữ thứ tự theo từng cảm biến.",
+    points: ["enable.idempotence=True giúp retry không tạo bản ghi trùng.", "key=b'sensor-01' cố định Partition; key=None sẽ rải lung tung."],
+    code: 'from confluent_kafka import Producer\n\nproducer = Producer({\n    "bootstrap.servers": "localhost:9092",\n    "enable.idempotence": True,\n    "acks": "all",\n    "linger.ms": 10,\n    "retries": 5,\n})\n\nproducer.produce(\n    topic="iot.temperature",\n    key=b"sensor-01",\n    value=b\'{"device_id":"sensor-01","seq":1,"temp":30.5}\',\n)\nproducer.flush()' },
+  cons: { title: "2. Kafka Consumer + Manual Commit & Rebalance (consumer.py)", desc: "Chỉ commit Offset sau khi đã xử lý/lưu dữ liệu xong.",
+    points: ["enable.auto.commit=False giúp sập giữa chừng không bị mất bản tin.", "Mỗi dịch vụ dùng group.id riêng để đọc độc lập 100% luồng dữ liệu."],
+    code: 'from confluent_kafka import Consumer\n\nconsumer = Consumer({\n    "bootstrap.servers": "localhost:9092",\n    "group.id": "alert-service-group",\n    "auto.offset.reset": "earliest",\n    "enable.auto.commit": False,\n})\n\nconsumer.subscribe(["iot.temperature", "iot.device.status"], on_assign=on_assign, on_revoke=on_revoke)\nmsg = consumer.poll(1.0)\nif msg and not msg.error():\n    print(msg.value().decode("utf-8"))\n    consumer.commit(message=msg, asynchronous=False)' },
+  cli: { title: "3. Lệnh Kafka CLI kiểm tra trong Docker", desc: "Các lệnh cực hữu ích khi demo trước giảng viên để soi Partition, Offset & Lag.",
+    points: ["Kiểm tra số Partition và Consumer Lag trực tiếp bằng CLI không cần UI."],
+    code: '# Liệt kê Topics\ndocker exec -it iot-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list\n\n# Xem 3 Partition của iot.temperature\ndocker exec -it iot-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic iot.temperature\n\n# Xem Consumer Lag & Offset của db-writer-group\ndocker exec -it iot-kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group db-writer-group\n\n# Đọc lại toàn bộ bản tin từ đầu kèm Key & Partition\ndocker exec -it iot-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic iot.temperature --from-beginning --property print.key=true --property print.partition=true' }
+};
+
+const GLOSSARY = [
+  // Core
+  { term: "IoT & Thiết bị biên (Edge Device)", full: "Internet of Things / Edge Device", cat: "core",
+    simple: "Cảm biến/mạch nhỏ đặt ngoài hiện trường (đo nhiệt độ, độ ẩm...) có chip yếu và mạng hay chập chờn.",
+    deep: "Thiết bị biên (ESP32, STM32...) hạn chế RAM/pin nên cần giao thức nhẹ như MQTT thay vì HTTP hay Kafka trực tiếp.",
+    code: "sensor.py (--sensors sensor-01 sensor-02 sensor-03)" },
+  { term: "Telemetry (Dữ liệu đo từ xa)", full: "Telemetry Data", cat: "core",
+    simple: "Số liệu đo tự động gửi liên tục từ xa về trung tâm (ví dụ nhiệt độ cứ 2 giây gửi 1 lần).",
+    deep: "Dữ liệu chuỗi thời gian (time-series), gói nhỏ, tần suất cao và cần giữ đúng thứ tự thời gian.",
+    code: "sensor.py: payload = {device_id, seq, temp, unit, ts}" },
+  { term: "Broker (Trạm trung chuyển)", full: "Message Broker", cat: "core",
+    simple: "Phần mềm đứng giữa làm 'bưu điện': bên gửi đưa cho Broker là xong, bên nhận tự tới lấy.",
+    deep: "Tách rời (decoupling) bên gửi và bên nhận về IP, thời gian và tốc độ xử lý. Đồ án dùng 2 Broker: Mosquitto và Kafka.",
+    code: "docker-compose.yml: iot-mosquitto & iot-kafka" },
+  { term: "Pub/Sub (Publish / Subscribe)", full: "Publish – Subscribe Pattern", cat: "core",
+    simple: "Giống kênh YouTube: người phát cứ đăng bài (Publish) lên chủ đề; ai theo dõi (Subscribe) sẽ nhận được.",
+    deep: "Một bản tin Publish có thể phân phát cùng lúc cho nhiều Subscriber mà bên gửi không cần biết danh sách bên nhận.",
+    code: "sensor.py (publish) & bridge.py (subscribe)" },
+  { term: "JSON & JSONL", full: "JavaScript Object Notation / JSON Lines", cat: "core",
+    simple: "JSON là cách ghi dữ liệu cặp 'tên: giá trị' dễ đọc; JSONL là tệp lưu mỗi bản ghi JSON trên 1 dòng riêng.",
+    deep: "JSONL thuận tiện để ghi nối tiếp (append-only) từng bản ghi nhiệt độ xuống ổ đĩa mà không phải đọc lại cả tệp JSON lớn.",
+    code: "telemetry_storage.jsonl & sensor.py / consumer.py" },
+
+  // MQTT
+  { term: "MQTT", full: "Message Queuing Telemetry Transport (tên riêng từ OASIS 3.1.1)", cat: "mqtt",
+    simple: "Ngôn ngữ nói chuyện siêu gọn nhẹ viết riêng cho cảm biến nhỏ và mạng yếu.",
+    deep: "Chạy trên TCP/IP, header cố định tối thiểu 2 byte. Chữ 'MQ' lấy từ IBM MQSeries (1999) nhưng từ chuẩn OASIS 3.1.1 là tên riêng độc lập (mô hình Pub/Sub).",
+    code: "sensor.py & bridge.py: protocol=mqtt.MQTTv311" },
+  { term: "Eclipse Mosquitto", full: "Open-source MQTT Broker (C)", cat: "mqtt",
+    simple: "Phần mềm cài trên server để chạy chuẩn MQTT (tên chơi chữ con muỗi + MQ, TT vì chạy cực nhẹ).",
+    deep: "Viết bằng C bởi Roger Light (2009), tiêu tốn rất ít tài nguyên, hỗ trợ QoS 0/1/2, LWT, Retained Message và Persistent Session.",
+    code: "mosquitto/config/mosquitto.conf (cổng 1883)" },
+  { term: "MQTT Topic & Wildcard (+, #)", full: "Hierarchical Topic & Wildcard Filters", cat: "mqtt",
+    simple: "Tên ngăn thư phân tầng bằng '/'. Dấu '+' khớp đúng 1 tầng, dấu '#' khớp mọi tầng phía sau.",
+    deep: "Bridge chỉ cần đăng ký 'iot/sensors/+/temp' là tự động nghe được hàng nghìn cảm biến mới thêm sau này.",
+    code: "bridge.py: subscribe([('iot/sensors/+/temp', 1), ...])" },
+  { term: "Payload", full: "Message Payload", cat: "mqtt",
+    simple: "Phần ruột (nội dung chính) bên trong gói tin nhắn được gửi đi.",
+    deep: "MQTT không ép định dạng Payload (có thể là JSON, Protobuf, byte thô). Lab dùng JSON UTF-8.",
+    code: "sensor.py -> json.dumps(payload)" },
+  { term: "QoS 0, 1, 2 (PUBACK / PUBREC / PUBREL / PUBCOMP)", full: "Quality of Service", cat: "mqtt",
+    simple: "3 mức bảo đảm thư tới tay: QoS 0 gửi quên luôn; QoS 1 có giấy báo nhận (PUBACK); QoS 2 bắt tay 4 bước không bao giờ trùng.",
+    deep: "QoS 0 = At most once; QoS 1 = At least once (mặc định lab); QoS 2 = Exactly once (PUBLISH➔PUBREC➔PUBREL➔PUBCOMP).",
+    code: "sensor.py (--qos 0|1|2)" },
+  { term: "Keep-Alive & PINGREQ / PINGRESP", full: "MQTT Heartbeat", cat: "mqtt",
+    simple: "Lời hẹn điểm danh: cứ mỗi 10s nếu không gửi gì thì gửi gói cực nhỏ báo 'tôi còn sống'.",
+    deep: "Quá 1.5 × keepalive (~15s khi keepalive=10s) không thấy dữ liệu hay PINGREQ, Mosquitto kết luận thiết bị đứt mạng.",
+    code: "sensor.py (--keepalive 10)" },
+  { term: "LWT (Last Will and Testament)", full: "Di chúc cuối cùng của thiết bị", cat: "mqtt",
+    simple: "Tin nhắn dặn trước Broker: 'Nếu tao bị rút điện chết ngang không kịp chào, mày tự báo OFFLINE thay tao nhé!'.",
+    deep: "Gửi kèm ngay trong gói CONNECT. Tắt lịch sự (Ctrl+C gửi DISCONNECT) thì Broker HỦY LWT; chỉ mất điện/kill -9 mới kích hoạt.",
+    code: "sensor.py: client.will_set(...)" },
+  { term: "will_set() & connect()", full: "Paho-MQTT Client Methods", cat: "mqtt",
+    simple: "will_set() là hàm viết sẵn di chúc LWT; connect() là bấm nút kết nối tới Mosquitto.",
+    deep: "Bắt buộc gọi will_set() TRƯỚC connect() vì LWT được đóng gói vào khung tin CONNECT đầu tiên.",
+    code: "sensor.py: client.will_set(...) trước client.connect(...)" },
+  { term: "PUBLISH & DISCONNECT", full: "MQTT Control Packets", cat: "mqtt",
+    simple: "PUBLISH là gửi tin nhắn đi; DISCONNECT là lời chào tạm biệt lịch sự trước khi tắt máy.",
+    deep: "Gói DISCONNECT giúp Broker đóng phiên sạch sẽ và hủy bỏ bản tin LWT đã đăng ký.",
+    code: "sensor.py: client.publish(...) & client.disconnect()" },
+  { term: "Retained Message", full: "Tin nhắn lưu giữ tại Topic", cat: "mqtt",
+    simple: "Tấm bảng ghim trên Topic: ai vào sau vẫn thấy ngay trạng thái mới nhất (ONLINE / OFFLINE).",
+    deep: "Mỗi Topic giữ tối đa 1 Retained Message mới nhất, rất hợp cho topic trạng thái thiết bị.",
+    code: "sensor.py: publish(topic_status, ..., retain=True)" },
+  { term: "Persistent Session & Clean Session", full: "clean_session=False & persistence true", cat: "mqtt",
+    simple: "Chế độ 'nhớ khách quen': Bridge rớt mạng 1 phút rồi nối lại vẫn nhận đủ tin QoS 1/2 bị lỡ.",
+    deep: "Cần Broker bật persistence true (/mosquitto/data/) và Client giữ cố định client_id với clean_session=False.",
+    code: "mosquitto.conf & bridge.py" },
+  { term: "Client ID", full: "Unique MQTT Client Identifier", cat: "mqtt",
+    simple: "Số CMND định danh của mỗi thiết bị/app khi nối vào Mosquitto.",
+    deep: "Phải duy nhất trên cùng Broker; trùng Client ID sẽ ngắt kết nối cũ.",
+    code: "sensor.py (device_id) & bridge.py ('mqtt-kafka-bridge')" },
+
+  // Bridge
+  { term: "Bridge (Cầu nối MQTT-to-Kafka)", full: "MQTT-to-Kafka Bridge Service", cat: "bridge",
+    simple: "Người khuân hàng đứng giữa: nghe tin từ Mosquitto rồi chuyển sang đặt lên băng chuyền Kafka.",
+    deep: "Vừa là MQTT Subscriber vừa là Kafka Producer. 3 hướng làm: Custom Bridge (bridge.py), Kafka Connect, hoặc Plugin EMQX/HiveMQ.",
+    code: "bridge.py" },
+  { term: "Data Enrichment (bridge_ts)", full: "Làm giàu dữ liệu tại Bridge", cat: "bridge",
+    simple: "Gắn thêm thông tin hữu ích trên đường đi (đóng dấu thời điểm Bridge vừa nhận tin).",
+    deep: "Chèn trường bridge_ts vào JSON giúp tách riêng độ trễ chặng IoT➔Bridge và chặng Bridge➔Consumer.",
+    code: "bridge.py: payload_obj['bridge_ts'] = round(time.time(), 3)" },
+  { term: "Delivery Semantics", full: "At-most-once / At-least-once / Exactly-once", cat: "bridge",
+    simple: "3 cam kết: 'Có thể mất', 'Không mất nhưng có thể lặp', 'Không mất cũng không lặp'.",
+    deep: "Toàn chuỗi Lab đạt At-least-once; phía DB thực tế khử trùng bằng khóa (device_id, seq) để đạt hiệu quả Exactly-once.",
+    code: "bridge.py & consumer.py" },
+  { term: "Backpressure & Dead Letter Queue (DLQ)", full: "Áp suất ngược & Hàng đợi tin lỗi", cat: "bridge",
+    simple: "Backpressure là nghẽn khi phía sau đọc chậm; DLQ là 'thùng thư lỗi' để tách gói tin hỏng không làm sập app.",
+    deep: "Khi gặp JSON hỏng, hệ thống thực tế đẩy vào topic lỗi riêng (iot.temperature.dlq) để kỹ sư kiểm tra.",
+    code: "bridge.py (flush) & consumer.py (JSONDecodeError)" },
+
+  // Kafka
+  { term: "Producer & Consumer", full: "Kafka Producer / Consumer", cat: "kafka",
+    simple: "Producer là bên đẩy tin vào Kafka (bridge.py); Consumer là bên kéo tin từ Kafka ra xử lý (consumer.py).",
+    deep: "Kafka dùng mô hình Pull: Consumer chủ động kéo theo tốc độ của mình nên không bị chết ngập khi tin đổ về lớn.",
+    code: "bridge.py (Producer) & consumer.py (Consumer)" },
+  { term: "Kafka Topic & Partition", full: "Chủ đề & Phân vùng song song", cat: "kafka",
+    simple: "Topic là tên luồng dữ liệu; Partition là các làn đường song song (P0, P1, P2) giúp chạy nhanh hơn.",
+    deep: "Mỗi Partition là một tệp log vật lý độc lập, cho phép lưu trữ phân tán và xử lý song song.",
+    code: "bridge.py: iot.temperature (3 Partitions)" },
+  { term: "Partition Key & Murmur2 Hash", full: "Kafka Message Key & Partitioner", cat: "kafka",
+    simple: "Nhãn tên thiết bị gắn kèm tin để ép mọi tin của cùng 1 cảm biến luôn đi chung 1 làn, không lộn thứ tự.",
+    deep: "Kafka băm Key bằng Murmur2 hash % 3. Tắt Key (--no-key) làm tin rải sang cả 3 Partition gây mất thứ tự Seq.",
+    code: "bridge.py: kafka_key = device_id.encode('utf-8')" },
+  { term: "Offset", full: "Partition Offset", cat: "kafka",
+    simple: "Số thứ tự tăng dần (0, 1, 2, 3...) của mỗi bản tin bên trong 1 Partition — giống số trang sách.",
+    deep: "Tin đọc xong không bị xóa ngay; nằm nguyên tại Offset đó trong thời gian retention giúp đọc lại (Replay) dễ dàng.",
+    code: "consumer.py: P{partition}@{offset}" },
+  { term: "Commit Log, Sequential I/O & Zero-Copy", full: "Cơ chế lưu trữ tốc độ cao của Kafka", cat: "kafka",
+    simple: "Chỉ ghi nối tiếp vào cuối tệp trên đĩa nên tốc độ cực nhanh, gần ngang RAM.",
+    deep: "Ghi tuần tự tận dụng Linux Page Cache kết hợp Zero-Copy (sendfile) truyền thẳng từ đĩa ra card mạng.",
+    code: "docker-compose.yml: kafka_data:/var/lib/kafka/data" },
+  { term: "Consumer Group", full: "Nhóm các Consumer cùng nhiệm vụ", cat: "kafka",
+    simple: "Nhóm nhân viên làm chung 1 việc. Khác nhóm = cùng đọc đủ 100%; Cùng nhóm = chia làn làm cho nhanh.",
+    deep: "Lab có alert-service-group và db-writer-group độc lập. Số Consumer tối đa hiệu quả trong 1 nhóm = số Partition (3).",
+    code: "consumer.py (--group)" },
+  { term: "Offset Commit (Auto vs Manual)", full: "enable.auto.commit=False", cat: "kafka",
+    simple: "Đánh dấu trang đã đọc. Tắt tự động để chỉ đánh dấu SAU KHI lưu DB xong, tránh mất tin khi app sập.",
+    deep: "consumer.py đặt enable.auto.commit=False và gọi consumer.commit(message=msg, asynchronous=False).",
+    code: "consumer.py" },
+  { term: "Consumer Lag", full: "Số tin chưa kịp đọc", cat: "kafka",
+    simple: "Chênh lệch giữa tin mới nhất Kafka có và tin cuối cùng Consumer đã xử lý (ví dụ Kafka 100, Storage 85 ➔ Lag = 15).",
+    deep: "Chỉ số quan trọng nhất để giám sát sức khỏe Consumer trong Kafka UI (:8080) mục Consumers.",
+    code: "Kafka UI (:8080) ➔ Consumers" },
+  { term: "Rebalance", full: "Consumer Group Rebalance", cat: "kafka",
+    simple: "Tự động chia lại 3 làn đường khi thêm nhân viên mới vào nhóm hoặc có nhân viên bị sập.",
+    deep: "Khi mở Alert #2 cùng group, Kafka gọi on_revoke rồi on_assign để chia lại Partition giữa 2 tiến trình.",
+    code: "consumer.py (on_assign, on_revoke)" },
+  { term: "KRaft & ZooKeeper", full: "Kafka Raft Metadata Mode (KIP-500)", cat: "kafka",
+    simple: "KRaft giúp Kafka tự quản lý đội hình nội bộ, bỏ luôn phần mềm phụ ZooKeeper cồng kềnh trước đây.",
+    deep: "Các node Controller dùng giao thức đồng thuận Raft nội bộ (chạy từ Kafka 3.3+, lab dùng 3.9.0, bắt buộc từ 4.0).",
+    code: "docker-compose.yml: KAFKA_PROCESS_ROLES: broker,controller" },
+  { term: "acks, Replication Factor & ISR", full: "Acknowledgements & In-Sync Replicas", cat: "kafka",
+    simple: "Replication Factor là số bản sao lưu dự phòng. acks=all nghĩa là đợi tất cả bản sao ghi xong mới báo OK.",
+    deep: "ISR là các bản sao theo kịp Leader. Production dùng RF=3, min.insync.replicas=2, acks='all'; Lab 1 node dùng RF=1.",
+    code: "bridge.py ('acks': 'all') & docker-compose.yml" },
+  { term: "Idempotence, Throughput & Latency", full: "Chống trùng · Thông lượng · Độ trễ", cat: "kafka",
+    simple: "Idempotence: gửi lại nhiều lần vẫn chỉ ghi 1 lần. Throughput: số tin/giây. Latency: thời gian đi hết luồng (ms).",
+    deep: "enable.idempotence=True chống trùng khi retry; consumer.py tính latency_ms từ timestamp ts tại cảm biến.",
+    code: "bridge.py & consumer.py" },
+
+  // Docker & Network (NEW!)
+  { term: "KAFKA_LISTENERS vs ADVERTISED_LISTENERS", full: "Cấu hình mạng 3 cổng trong Docker", cat: "docker",
+    simple: "LISTENERS là cổng Kafka 'mở cửa nghe bên trong'; ADVERTISED_LISTENERS là 'địa chỉ ghi trên danh thiếp' phát cho khách nối vào.",
+    deep: "Trong Docker cần 2 địa chỉ khác nhau: kafka:29092 cho container nội bộ (Kafka UI) và localhost:9092 cho script Python chạy trên máy host, cộng thêm CONTROLLER://kafka:29093 cho KRaft.",
+    code: "docker-compose.yml (dòng 26–27)" },
+  { term: "Docker Volume & Healthcheck", full: "Lưu trữ bền vững & Kiểm tra sẵn sàng", cat: "docker",
+    simple: "Volume giúp dữ liệu không bay mất khi restart container; Healthcheck giúp Kafka UI đợi Kafka lên hẳn rồi mới chạy.",
+    deep: "Xóa sạch toàn bộ dữ liệu/Offset cũ để test lại từ đầu bằng lệnh 'docker compose down -v' (cờ -v xóa cả Volume).",
+    code: "docker-compose.yml (mosquitto_data, kafka_data, healthcheck)" },
+  { term: "Virtual Environment (.venv)", full: "Môi trường ảo Python", cat: "docker",
+    simple: "Chiếc hộp riêng chứa thư viện Python (paho-mqtt, confluent-kafka) cho đồ án mà không làm rối Python hệ thống Ubuntu.",
+    deep: "Tạo bằng 'python3 -m venv .venv' (Ubuntu Python 3.14 cần cài python3.14-venv) và kích hoạt bằng 'source .venv/bin/activate'.",
+    code: "requirements.txt & .venv/" },
+];
+
+const DEFENSE_QA = [
+  { q: "1. Tại sao không nối thẳng cảm biến IoT vào Kafka mà phải qua Mosquitto rồi mới Bridge?",
+    a: "Vì 2 tầng giải quyết 2 bài toán ngược nhau: Cảm biến biên chip yếu, mạng chập chờn cần MQTT siêu nhẹ (header 2 byte, QoS, LWT báo mất điện); còn hệ thống backend cần Kafka lưu trữ Commit Log bền vững để đọc lại (Replay), phục vụ nhiều nhóm Consumer độc lập và chia tải ngang.",
+    demo: "Chứng minh ở Bước 1–4 trong Phòng Lab." },
+  { q: "2. Trong tên MQTT có chữ 'Message Queue', vậy MQTT có phải hàng đợi như RabbitMQ không?",
+    a: "Không. Chữ 'MQ' xuất phát lịch sử từ dòng sản phẩm IBM MQSeries năm 1999 (khi Andy Stanford-Clark và Arlen Nipper tạo MQTT cho đường ống dầu Phillips 66). Thực chất MQTT chạy mô hình Publish/Subscribe theo Topic, nên từ chuẩn OASIS MQTT 3.1.1 (2014) MQTT được dùng như tên riêng độc lập.",
+    demo: "Trình bày ở Mục Lịch sử (1999 & 2014)." },
+  { q: "3. Tại sao lại chọn Eclipse Mosquitto và tên nó có ý nghĩa gì?",
+    a: "Mosquitto là MQTT Broker mã nguồn mở đầu tiên do Roger Light viết năm 2009 bằng ngôn ngữ C — cực nhẹ, ít tốn RAM, phù hợp máy ảo/Raspberry Pi và hỗ trợ đầy đủ Persistent Session + LWT. Tên 'Mosquitto' chơi chữ lồng MQ + TT vào tên con muỗi (nhỏ gọn, nhanh nhẹn).",
+    demo: "Cấu hình tại mosquitto/config/mosquitto.conf." },
+  { q: "4. Kafka có 3 Partition thì làm sao đảm bảo dữ liệu của 1 cảm biến không bị đảo thứ tự?",
+    a: "Kafka chỉ đảm bảo thứ tự bản tin TRONG cùng 1 Partition. Bridge gắn Partition Key = device_id để Kafka băm bằng Murmur2 Hash, ép mọi bản tin của sensor-01 vào đúng 1 Partition cố định. Nếu bỏ Key (--no-key), dữ liệu bị rải sang cả 3 Partition gây đảo thứ tự Seq.",
+    demo: "Bật/tắt nút Key vs --no-key ở Bước 1." },
+  { q: "5. Làm sao cùng 1 luồng nhiệt độ mà cả dịch vụ Cảnh báo lẫn Lưu trữ đều nhận đủ 100%?",
+    a: "Mỗi dịch vụ chạy dưới một Consumer Group khác nhau (alert-service-group và db-writer-group). Kafka lưu vị trí Offset riêng cho từng Group nên cả 2 đều đọc trọn vẹn 100% luồng một cách độc lập, không tranh tin nhau.",
+    demo: "Xem bộ đếm Alert vs Storage ở Bước 2." },
+  { q: "6. Nếu dịch vụ lưu dữ liệu bị sập 20 giây thì dữ liệu đo trong lúc đó có mất không?",
+    a: "Không mất. Kafka vẫn giữ nguyên toàn bộ bản tin trên đĩa (Append-only Commit Log), Consumer Lag tăng lên. Nhờ tắt enable.auto.commit=False (chỉ commit Offset sau khi ghi file xong), khi bật lại Storage sẽ tự kéo bù (Replay) toàn bộ Seq còn thiếu.",
+    demo: "Bấm Tắt tạm Storage ➔ chờ 15s ➔ Bật lại ở Bước 3." },
+  { q: "7. Nếu Bridge bị rớt mạng 1 phút thì tin từ cảm biến gửi tới Mosquitto có mất không?",
+    a: "Không mất (với bản tin QoS 1/2). Vì Mosquitto đã bật persistence true lưu xuống đĩa, đồng thời Bridge kết nối với client_id cố định ('mqtt-kafka-bridge') và clean_session=False (Persistent Session), nên Mosquitto tự giữ hàng đợi và giao bù khi Bridge nối lại.",
+    demo: "Chỉ ra cấu hình trong mosquitto.conf & bridge.py." },
+  { q: "8. Hệ thống phát hiện cảm biến bị rút dây điện đột ngột bằng cách nào?",
+    a: "Cảm biến cài trước bản tin di chúc LWT qua client.will_set() trước khi connect() với Keep-Alive=10s. Khi bị rút điện (kill -9), không có gói DISCONNECT gửi tới; quá 1.5 × Keep-Alive (~15s) không thấy PINGREQ, Mosquitto tự phát tin LWT OFFLINE qua Bridge sang Kafka topic iot.device.status.",
+    demo: "Bấm nút Rút điện Sensor (kill -9) ở Bước 4." },
+  { q: "9. Nếu lưu lượng tăng gấp đôi, 1 Consumer Alert xử lý không kịp thì mở rộng thế nào?",
+    a: "Chạy thêm tiến trình Alert #2 có cùng group.id ('alert-service-group'). Kafka tự kích hoạt Rebalance (on_revoke ➔ on_assign) để chia 3 Partition cho 2 tiến trình xử lý song song. Tối đa có thể chạy 3 Consumer hiệu quả cho Topic 3 Partition.",
+    demo: "Bấm Thêm/Bớt Alert #2 ở Bước 4." },
+  { q: "10. Nếu đưa hệ thống này ra thực tế (Production) thì cần nâng cấp những gì?",
+    a: "5 nâng cấp cốt lõi: (1) Bảo mật TLS/mTLS + ACL phân quyền topic thay cho allow_anonymous/PLAINTEXT; (2) Cụm Kafka 3 node với Replication Factor=3; (3) Thay file JSONL bằng TimescaleDB/InfluxDB + Grafana; (4) Dùng Flink/Kafka Streams xử lý cửa sổ trượt; (5) Idempotent Consumer chống trùng & Dead Letter Queue (DLQ) cho gói tin lỗi.",
+    demo: "Bảng Lab vs Production ở Mục 03." },
+];
+
+const QUIZ_DATA = [
+  { q: "1. Vì sao phải ghép MQTT (Mosquitto) + Bridge + Kafka thay vì nối cảm biến thẳng vào Kafka?",
+    opts: ["Vì Kafka không có thư viện Python.", "Vì Kafka quá nặng với vi điều khiển & thiếu LWT/Wildcard; còn MQTT lại không lưu Commit Log dài hạn để Replay.", "Vì Mosquitto lưu trữ tốt hơn Kafka."],
+    ans: 1, tip: "Edge dùng MQTT siêu nhẹ; Core dùng Kafka lưu bền & scale." },
+  { q: "2. Chữ 'MQ' trong MQTT ban đầu xuất phát từ đâu?",
+    opts: ["Từ dòng sản phẩm IBM MQSeries (1999); từ chuẩn OASIS 3.1.1 trở đi MQTT là tên riêng độc lập (mô hình Pub/Sub).", "Từ tên con muỗi Mosquitto.", "Từ tên công ty tạo ra Kafka."],
+    ans: 0, tip: "Andy Stanford-Clark (IBM) & Arlen Nipper tạo ra năm 1999 cho Phillips 66." },
+  { q: "3. Điều gì xảy ra khi Bridge chạy với cờ --no-key trên Topic 3 Partition?",
+    opts: ["Kafka tự giảm xuống còn 1 Partition.", "Tin của cùng 1 cảm biến bị rải sang cả 3 Partition, có nguy cơ đọc sai thứ tự thời gian (Seq).", "Toàn bộ tin bị mất."],
+    ans: 1, tip: "Kafka chỉ giữ thứ tự TRONG 1 Partition; gắn key=device_id giải quyết vấn đề này." },
+  { q: "4. Vì sao consumer.py phải đặt enable.auto.commit = False?",
+    opts: ["Để chạy nhanh hơn gấp 10 lần.", "Để chỉ xác nhận Offset sau khi xử lý/lưu dữ liệu thành công — tránh mất tin nếu Consumer sập giữa chừng.", "Để Kafka tự xóa dữ liệu ngay sau khi đọc."],
+    ans: 1, tip: "Manual Commit đảm bảo ngữ nghĩa At-least-once an toàn." },
+  { q: "5. Để kích hoạt tin nhắn di chúc LWT trên Mosquitto, cần điều kiện gì?",
+    opts: ["Bấm Ctrl+C cho cảm biến gửi gói DISCONNECT.", "Cảm biến cài will_set() trước connect() và bị ngắt đột ngột (kill -9 / mất điện) quá 1.5 × keepalive.", "Đặt QoS = 0."],
+    ans: 1, tip: "Gói DISCONNECT lịch sự sẽ khiến Mosquitto HỦY LWT." },
+  { q: "6. Trong docker-compose.yml, tại sao Kafka 3.9 phải khai báo tới 2 địa chỉ ADVERTISED_LISTENERS (kafka:29092 và localhost:9092)?",
+    opts: ["Để chạy 2 cụm Kafka khác nhau.", "kafka:29092 dành cho container cùng mạng Docker (như Kafka UI); localhost:9092 dành cho script Python chạy ngoài máy host.", "Để dự phòng khi 1 cổng hỏng."],
+    ans: 1, tip: "Hiểu rõ LISTENERS vs ADVERTISED_LISTENERS giúp tránh 90% lỗi Docker Kafka." },
+  { q: "7. Khi chạy thêm Consumer #2 vào cùng group 'alert-service-group', điều gì xảy ra?",
+    opts: ["Cả 2 cùng đọc trùng 100% dữ liệu.", "Kafka kích hoạt Rebalance chia lại 3 Partition cho 2 tiến trình cùng gánh tải.", "Consumer #1 bị tắt."],
+    ans: 1, tip: "Khác Group = đọc độc lập 100%; Cùng Group = chia nhau Partition." },
+  { q: "8. KRaft (KIP-500) trong Apache Kafka 3.9 giải quyết vấn đề gì?",
+    opts: ["Mã hóa dữ liệu tự động.", "Thay thế ZooKeeper bằng cơ chế đồng thuận Raft ngay bên trong Kafka, giảm phức tạp và tăng khả năng mở rộng.", "Thay thế hoàn toàn Mosquitto."],
+    ans: 1, tip: "Kafka 3.9 chạy KRaft không cần ZooKeeper; Kafka 4.0 đã bỏ hoàn toàn ZooKeeper." }
+];
+
+const REPORT_OUTLINE = `CHƯƠNG 1: TỔNG QUAN BÀI TOÁN VÀ CƠ SỞ LÝ THUYẾT
+  1.1. Đặt vấn đề: Bài toán thu thập & xử lý dữ liệu cảm biến IoT thời gian thực
+  1.2. Hạn chế khi chỉ dùng HTTP trực tiếp, chỉ dùng MQTT, hoặc chỉ dùng Kafka
+  1.3. Tổng quan giao thức MQTT & Eclipse Mosquitto (Lịch sử 1999/2009, Pub/Sub, QoS 0/1/2, Keep-Alive, LWT, Persistent Session)
+  1.4. Tổng quan Apache Kafka (Lịch sử LinkedIn 2011, Kiến trúc KRaft bỏ ZooKeeper, Topic/Partition/Offset, Sequential I/O, Consumer Group, Rebalance)
+  1.5. Kiến trúc kết hợp MQTT + Bridge + Kafka (So sánh Custom Bridge, Kafka Connect và Broker Plugin)
+
+CHƯƠNG 2: PHÂN TÍCH VÀ THIẾT KẾ HỆ THỐNG DEMO
+  2.1. Sơ đồ kiến trúc tổng thể (Sensors -> Mosquitto :1883 -> Bridge -> Kafka KRaft :9092 -> Alert/Storage & Kafka UI :8080)
+  2.2. Thiết kế cây Topic MQTT (iot/sensors/<device_id>/temp, /status) và định dạng Payload JSON
+  2.3. Thiết kế Kafka Topics (iot.temperature 3 Partition, iot.device.status 1 Partition) & chiến lược Partition Key
+  2.4. Cấu hình Docker Compose (3 Kafka Listeners, Persistence Volume, Healthcheck)
+
+CHƯƠNG 3: TRIỂN KHAI MÃ NGUỒN VÀ CÔNG CỤ ĐIỀU KHIỂN
+  3.1. Cài đặt hạ tầng Docker (Mosquitto 2, Apache Kafka 3.9 KRaft, Kafka UI) và xử lý lỗi triển khai thực tế
+  3.2. Xây dựng bộ giả lập cảm biến (sensor.py): Đa cảm biến, QoS 1, Keep-Alive, LWT, bơm quá nhiệt
+  3.3. Xây dựng cầu nối (bridge.py): Wildcard Subscribe, Persistent Session, Data Enrichment (bridge_ts), Idempotent Producer
+  3.4. Xây dựng Consumer đa nhóm (consumer.py): Alert Group, Storage Group (JSONL), Manual Offset Commit, Rebalance
+  3.5. Xây dựng giao diện Web điều khiển & học tập trực quan (web_lab.py)
+
+CHƯƠNG 4: KỊCH BẢN THỰC NGHIỆM VÀ ĐÁNH GIÁ KẾT QUẢ
+  4.1. Thí nghiệm 1: Kiểm chứng giữ thứ tự bằng Partition Key (key=device_id vs --no-key)
+  4.2. Thí nghiệm 2: Kiểm chứng đa Consumer Group độc lập và phát hiện quá nhiệt > 80°C
+  4.3. Thí nghiệm 3: Kiểm chứng chịu lỗi & đọc bù Offset (Tắt/Bật Storage, quan sát Consumer Lag trên Kafka UI)
+  4.4. Thí nghiệm 4: Kiểm chứng chia tải Rebalance (2 Alert Consumer) và phát hiện rút điện (kill -9 -> LWT sau ~15s)
+  4.5. Đánh giá độ trễ End-to-End (Latency ms) và độ tin cậy chuỗi truyền tin (At-least-once)
+
+CHƯƠNG 5: KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN
+  5.1. Tổng kết kết quả đạt được
+  5.2. Hướng mở rộng ra môi trường Production (TLS/mTLS, ACL, Cụm Kafka 3 node RF=3, TimescaleDB + Grafana, Flink/DLQ)`;
+
+// =========================================================================
+// 4. HELPER UTILITIES
+// =========================================================================
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function deepBlock(title, html) {
+  if (!deepMode) return "";
+  return `<div class="deep-box"><div class="deep-title">🔬 ${title}</div><div>${html}</div></div>`;
+}
+
+function copyText(btn, text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => {
+      const prev = btn.textContent;
+      btn.textContent = "✓ Đã copy!";
+      setTimeout(() => { btn.textContent = prev; }, 1400);
+    });
+  }
+}
+
+function toggleTheme() {
+  const isLight = document.documentElement.classList.toggle("light");
+  document.getElementById("themeBtn").textContent = isLight ? "🌙 Giao diện Tối" : "☀️ Giao diện Sáng";
+}
+
+function setDepth(isDeep) {
+  deepMode = isDeep;
+  document.getElementById("depthBasicBtn").classList.toggle("on", !isDeep);
+  document.getElementById("depthDeepBtn").classList.toggle("on", isDeep);
+  renderChapter();
+}
+
+function toggleMobileSidebar(open) {
+  document.getElementById("sidebar").classList.toggle("open", open);
+  document.getElementById("mobileBackdrop").classList.toggle("open", open);
+}
+
+function openModal(id) {
+  hideTooltip(true);
+  document.getElementById(id).style.display = "flex";
+}
+function closeModal(id) {
+  document.getElementById(id).style.display = "none";
+}
+
+function switchChapter(id) {
+  stopFlowAuto();
+  activeChapter = id;
+  visitedChapters.add(id);
+  toggleMobileSidebar(false);
+  renderSidebar();
+  renderChapter();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function renderSidebar() {
+  const nav = document.getElementById("sidebarNav");
+  nav.innerHTML = `<div class="nav-label">Lộ trình 5 phần</div>` + CHAPTERS.map(c => {
+    const active = c.id === activeChapter;
+    const done = visitedChapters.has(c.id) && !active;
+    return `
+      <button class="nav-item ${active ? "active" : ""} ${done ? "done" : ""}" onclick="switchChapter('${c.id}')">
+        <span class="nav-num">${done ? "✓" : c.num}</span>
+        <div class="nav-text">
+          <div class="nav-title">${c.title}</div>
+          <div class="nav-desc">${c.desc}</div>
+        </div>
+      </button>
+    `;
+  }).join("");
+  const cur = CHAPTERS.find(c => c.id === activeChapter);
+  document.getElementById("topCrumb").textContent = `${cur.num}. ${cur.title}`;
+}
+
+// =========================================================================
+// 5. CHAPTER 1 — START & ANIMATED SVG FLOW
+// =========================================================================
+function stopFlowAuto() {
+  if (flowTimer) { clearInterval(flowTimer); flowTimer = null; }
+}
+function setFlowScenario(sc) { stopFlowAuto(); flowScenario = sc; flowStep = 0; renderChapter(); }
+function setFlowStep(idx) { stopFlowAuto(); flowStep = Math.max(0, Math.min(4, idx)); renderChapter(); }
+function toggleFlowAuto() {
+  if (flowTimer) { stopFlowAuto(); renderChapter(); return; }
+  if (flowStep >= 4) flowStep = 0;
+  flowTimer = setInterval(() => {
+    if (activeChapter !== "flow") { stopFlowAuto(); return; }
+    if (flowStep < 4) { flowStep += 1; renderChapter(); }
+    else { stopFlowAuto(); renderChapter(); }
+  }, 2400);
+  renderChapter();
+}
+
+function renderSvgFlow(step) {
+  const nodes = [
+    { x: 16,  title: "1. Cảm biến",  sub: "sensor.py",     port: "MQTT Pub" },
+    { x: 196, title: "2. Mosquitto", sub: "MQTT Broker",   port: ":1883" },
+    { x: 376, title: "3. Bridge",    sub: "bridge.py",     port: "Key + ts" },
+    { x: 556, title: "4. Kafka",     sub: "KRaft 3 làn",   port: ":9092" },
+    { x: 736, title: "5. Consumers", sub: "Alert & Storage", port: "2 Groups" },
+  ];
+  const pipes = [0, 1, 2, 3].map(i => {
+    const x1 = nodes[i].x + 144;
+    const x2 = nodes[i + 1].x;
+    const active = i === step - 1;
+    const passed = i < step - 1;
+    const stroke = active ? "var(--primary)" : passed ? "var(--success)" : "var(--border)";
+    return `
+      <line x1="${x1}" y1="48" x2="${x2}" y2="48" stroke="${stroke}" stroke-width="${active ? 3 : 2}" class="${active ? "pipe-anim" : ""}" />
+      <polygon points="${x2 - 7},43 ${x2},48 ${x2 - 7},53" fill="${stroke}" />
+      ${active ? `<circle r="5" fill="var(--primary)"><animateMotion dur="0.9s" repeatCount="indefinite" path="M${x1},48 L${x2 - 4},48" /></circle>` : ""}
+    `;
+  }).join("");
+
+  const boxes = nodes.map((n, i) => {
+    const isCur = i === step;
+    const isDone = i < step;
+    const stroke = isCur ? "var(--primary)" : isDone ? "var(--success)" : "var(--border)";
+    const sw = isCur ? 2.4 : 1.3;
+    const fill = isCur ? "var(--primary-bg)" : "var(--surface-2)";
+    const titleColor = isCur ? "var(--primary)" : isDone ? "var(--success)" : "var(--text)";
+    return `
+      <g class="svg-node" onclick="setFlowStep(${i})">
+        <rect x="${n.x}" y="12" width="144" height="72" rx="12" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" />
+        <text x="${n.x + 72}" y="35" text-anchor="middle" fill="${titleColor}" font-size="12.5" font-weight="700">${isDone ? "✓ " : isCur ? "● " : ""}${n.title}</text>
+        <text x="${n.x + 72}" y="53" text-anchor="middle" fill="var(--muted)" font-size="11">${n.sub}</text>
+        <text x="${n.x + 72}" y="71" text-anchor="middle" fill="var(--text-2)" font-size="10.5" font-family="monospace">${n.port}</text>
+      </g>
+    `;
+  }).join("");
+
+  return `
+    <div class="svg-wrap">
+      <svg viewBox="0 0 896 96" width="100%" style="min-width:680px;display:block;">
+        ${pipes}
+        ${boxes}
+      </svg>
+    </div>
+  `;
+}
+
+function renderChapterFlow() {
+  const sc = FLOW_SCENARIOS[flowScenario];
+  const cur = sc.steps[flowStep];
+  const codeObj = FLOW_STEP_CODE[flowStep];
+  const ac = ARCH_COMPARE[archTab];
+
+  return `
+    <div class="stack">
+      <div>
+        <h1>Hiểu toàn bộ hệ thống MQTT + Kafka trong 3 phút</h1>
+        <p class="sub-p">Rê chuột lên bất kỳ chữ nào có <span style="border-bottom:1.5px dashed var(--primary);color:var(--primary);font-weight:600;">gạch chân nét đứt</span> để xem giải thích thuật ngữ ngay lập tức.</p>
+      </div>
+
+      <!-- 30-second plain summary -->
+      <section class="card">
+        <div class="grid-4">
+          <div class="panel">
+            <div style="font-size:12px;font-weight:800;color:var(--primary);">1. CẢM BIẾN</div>
+            <div style="font-size:13px;margin-top:4px;">3 nhiệt kế đo nhiệt độ mỗi 2 giây rồi gửi tin siêu nhẹ bằng ngôn ngữ MQTT.</div>
+          </div>
+          <div class="panel">
+            <div style="font-size:12px;font-weight:800;color:var(--success);">2. MOSQUITTO</div>
+            <div style="font-size:13px;margin-top:4px;">Trạm thu ngoài xưởng: đón tin từ cảm biến và phát hiện ngay nếu bị rút điện (LWT).</div>
+          </div>
+          <div class="panel">
+            <div style="font-size:12px;font-weight:800;color:var(--warning);">3. BRIDGE ➔ KAFKA</div>
+            <div style="font-size:13px;margin-top:4px;">Cầu nối đẩy tin vào băng chuyền Kafka 3 làn lưu bền trên đĩa, không sợ sập mất tin.</div>
+          </div>
+          <div class="panel">
+            <div style="font-size:12px;font-weight:800;color:var(--violet);">4. NGƯỜI XỬ LÝ</div>
+            <div style="font-size:13px;margin-top:4px;">Nhân viên Alert canh quá 80°C để hú còi; nhân viên Storage ghi sổ lịch sử JSONL.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Animated SVG Flow Studio -->
+      <section class="card stack">
+        <div class="row">
+          <div>
+            <h2>Sơ đồ luồng dữ liệu chạy động (Visual Flow)</h2>
+            <p class="sub-p">Chọn kịch bản rồi bấm <b>▶ Tự chạy</b> hoặc bấm thẳng vào từng ô trên sơ đồ để xem gói tin &amp; code thật.</p>
+          </div>
+          <span class="pill pill-info mono">Chặng ${flowStep + 1} / 5</span>
+        </div>
+
+        <div class="flex-gap">
+          ${Object.entries(FLOW_SCENARIOS).map(([k, v]) => `
+            <button class="tab ${flowScenario === k ? "active" : ""}" onclick="setFlowScenario('${k}')">${v.label}</button>
+          `).join("")}
+        </div>
+
+        ${renderSvgFlow(flowStep)}
+
+        <div class="row">
+          <div class="flex-gap">
+            <button class="btn btn-sm" onclick="setFlowStep(flowStep - 1)" ${flowStep === 0 ? "disabled" : ""}>⏮ Lùi</button>
+            <button class="btn btn-sm btn-primary" onclick="toggleFlowAuto()">${flowTimer ? "⏸ Tạm dừng" : "▶ Tự chạy từng bước"}</button>
+            <button class="btn btn-sm" onclick="setFlowStep(flowStep + 1)" ${flowStep === 4 ? "disabled" : ""}>⏭ Tiếp</button>
+            <button class="btn btn-sm" onclick="setFlowStep(0)">↺ Từ đầu</button>
+          </div>
+          <div class="flex-gap">
+            <button class="tab ${flowInspectorTab === "info" ? "active" : ""}" onclick="flowInspectorTab='info';renderChapter();">📖 Giải thích &amp; Gói tin</button>
+            <button class="tab ${flowInspectorTab === "code" ? "active" : ""}" onclick="flowInspectorTab='code';renderChapter();">💻 Code thật (${codeObj.file})</button>
+          </div>
+        </div>
+
+        ${flowInspectorTab === "info" ? `
+          <div class="grid-2">
+            <div class="panel">
+              <div style="font-size:12px;font-weight:800;color:var(--primary);margin-bottom:6px;">CHẶNG ${flowStep + 1}: ${cur.who}</div>
+              <p style="font-size:14px;"><b>Chuyện gì đang xảy ra:</b> ${cur.action}</p>
+              ${deepBlock("Góc chuyên sâu", cur.deep)}
+            </div>
+            <div class="panel" style="display:flex;flex-direction:column;gap:8px;">
+              <div style="font-size:12px;font-weight:800;color:var(--success);">📦 Dữ liệu thực tế tại chặng này (${cur.topic})</div>
+              <pre class="packet">${esc(cur.packet)}</pre>
+            </div>
+          </div>
+        ` : `
+          <div class="panel stack">
+            <div class="row">
+              <div>
+                <h3 class="mono">${esc(codeObj.file)}</h3>
+                <p class="muted" style="font-size:12.5px;margin-top:2px;">${codeObj.note}</p>
+              </div>
+              <button class="btn btn-sm" onclick="copyText(this, FLOW_STEP_CODE[${flowStep}].code)">📋 Copy code</button>
+            </div>
+            <pre class="code">${esc(codeObj.code)}</pre>
+          </div>
+        `}
+      </section>
+
+      <!-- Why combine MQTT + Kafka -->
+      <section class="card stack">
+        <div>
+          <h2>Tại sao phải kết hợp cả MQTT và Kafka?</h2>
+          <p class="sub-p">Bấm chọn từng cách làm để so sánh ưu nhược điểm (câu hỏi hội đồng chắc chắn hỏi):</p>
+        </div>
+        <div class="flex-gap">
+          ${[["direct","❌ Gửi thẳng DB"],["mqtt_only","⚠️ Chỉ MQTT"],["kafka_only","⚠️ Chỉ Kafka"],["hybrid","✅ MQTT + Bridge + Kafka"]].map(([k, lb]) => `
+            <button class="tab ${archTab === k ? "active" : ""}" onclick="archTab='${k}';renderChapter();">${lb}</button>
+          `).join("")}
+        </div>
+        <div class="panel stack">
+          <div class="row"><h3>${ac.title}</h3><span class="pill">${ac.tag}</span></div>
+          <div class="grid-2">
+            <div class="card" style="padding:14px;">
+              <div style="font-size:12px;font-weight:700;color:var(--success);margin-bottom:6px;">Ưu điểm</div>
+              <ul style="margin:0;padding-left:18px;font-size:13px;">${ac.pros.map(x => `<li>${x}</li>`).join("")}</ul>
+            </div>
+            <div class="card" style="padding:14px;">
+              <div style="font-size:12px;font-weight:700;color:var(--danger);margin-bottom:6px;">Hạn chế / Rủi ro</div>
+              <ul style="margin:0;padding-left:18px;font-size:13px;">${ac.cons.map(x => `<li>${x}</li>`).join("")}</ul>
+            </div>
+          </div>
+        </div>
+        <div class="row" style="justify-content:flex-end;">
+          <button class="btn btn-primary" onclick="switchChapter('lab')">Sang Phần 02: Thử chạy Phòng Lab Thực hành →</button>
+        </div>
+      </section>
+    </div>
+  `;
+}
+
+// =========================================================================
+// 6. CHAPTER 2 — INTERACTIVE LIVE / SIMULATED LAB (4 EXPERIMENTS)
+// =========================================================================
+const LAB_GUIDES = {
+  1: {
+    short: "Bước 1 · Partition Key",
+    title: "Thí nghiệm 1: Chia làn cố định bằng Partition Key",
+    plain: "Kafka có 3 làn đường (P0, P1, P2). Khi BẬT khóa tên cảm biến, mỗi cảm biến đi gọn đúng 1 làn để giữ đúng thứ tự thời gian. Khi TẮT khóa (--no-key), tin bị rải lung tung qua cả 3 làn.",
+    steps: ["Bấm ▶ Chạy để xem mỗi sensor đi vào đúng 1 cột P0/P1/P2.", "Bấm '🎲 Thử tắt Key (--no-key)' để thấy dữ liệu nhảy sang cả 3 cột.", "Bấm '🔑 Bật lại Key' trước khi qua Bước 2."]
+  },
+  2: {
+    short: "Bước 2 · Đa Group & Quá nhiệt",
+    title: "Thí nghiệm 2: 2 Consumer Group độc lập & Cảnh báo quá nhiệt",
+    plain: "1 luồng Kafka phục vụ cùng lúc 2 nhóm độc lập: nhóm Alert canh quá 80°C để báo động đỏ, nhóm Storage chép hết vào file JSONL. Hai nhóm không tranh tin của nhau.",
+    steps: ["Quan sát bộ đếm Alert và Storage cùng tăng song song.", "Bấm '🔥 Bơm quá nhiệt 86.5°C' để thấy sensor-03 báo ĐỎ ngay lập tức."]
+  },
+  3: {
+    short: "Bước 3 · Sập & Đọc bù Offset",
+    title: "Thí nghiệm 3: Giả lập sập dịch vụ — Kafka giữ hộ & Đọc bù Offset",
+    plain: "Khi dịch vụ Storage bị tắt 10–15 giây, Kafka vẫn giữ trọn vẹn dữ liệu chưa đọc. Khi bật lại, Storage tự đọc bù 100% các bản tin bị lỡ đúng thứ tự Seq & Offset.",
+    steps: ["Bấm '💥 Tắt tạm Storage' và chờ ~10 giây (thấy Lag tăng lên).", "Bấm '♻️ Bật lại Storage' để xem nó lập tức đọc bù đuổi kịp Bridge!"]
+  },
+  4: {
+    short: "Bước 4 · Rebalance & LWT",
+    title: "Thí nghiệm 4: Chia tải Rebalance & Mất điện đột ngột (MQTT LWT)",
+    plain: "(A) Thêm Alert #2 cùng group để Kafka tự chia lại 3 Partition cho 2 người. (B) Rút điện cảm biến (kill -9) và chờ ~15s để Mosquitto tự phát tin di chúc OFFLINE (LWT).",
+    steps: ["Bấm '⚖️ Thêm / Bớt Alert #2' để thấy bảng phân chia Partition thay đổi ngay.", "Bấm '⚡ Rút điện Sensor (kill -9)' và theo dõi bộ đếm 15s tới khi nổ LWT OFFLINE!"]
+  }
+};
+
+function renderChapterLab() {
+  const st = labState || simState;
+  const s = st.current_step;
+  const G = LAB_GUIDES[s];
+  const p = st.processes;
+  const m = st.metrics;
+  const sv = st.services || { mosquitto: true, kafka: true, kafka_ui: true };
+  const statusMap = { idle: ["CHƯA CHẠY", "pill"], running: ["ĐANG CHẠY", "pill pill-ok"], paused: ["ĐANG TẠM DỪNG", "pill pill-warn"] };
+  const [stLabel, stCls] = statusMap[st.status] || statusMap.idle;
+  const dockerWarn = labMode === "live" && (!sv.mosquitto || !sv.kafka);
+
+  return `
+    <div class="stack">
+      <div class="row">
+        <div>
+          <h1>Phòng Lab Thực hành (4 Thí nghiệm Kiểm chứng)</h1>
+          <p class="sub-p">
+            ${labMode === "live"
+              ? "Đang điều khiển trực tiếp <b>Mosquitto + Apache Kafka thật</b> qua <code>web_lab.py</code>."
+              : "Đang chạy <b>Chế độ Mô phỏng tương tác ngay trên trình duyệt</b> — mọi nút hoạt động y hệt bản thật! (Chạy <code>python3 web_lab.py</code> trên Ubuntu để tự nối vào Docker thật)."}
+          </p>
+        </div>
+        <div class="flex-gap">
+          <span class="${stCls}"><span class="dot ${st.status === "running" ? "ok" : st.status === "paused" ? "warn" : ""}"></span>${stLabel}</span>
+          ${labMode === "sim" && window.location.protocol !== "file:" ? `<button class="btn btn-sm" onclick="initBackendConnection()">🔄 Thử nối Docker thật</button>` : ""}
+        </div>
+      </div>
+
+      ${dockerWarn ? `
+        <div class="card" style="border-color:var(--danger);background:var(--danger-bg);padding:14px;">
+          <b style="color:var(--danger);">⚠️ Phát hiện hạ tầng Docker chưa bật đầy đủ:</b>
+          Mosquitto (:1883): <b>${sv.mosquitto ? "OK" : "TẮT"}</b> · Kafka (:9092): <b>${sv.kafka ? "OK" : "TẮT"}</b>.
+          Hãy chạy <code>docker compose up -d</code> trên máy ảo Ubuntu trước khi bấm Chạy!
+        </div>
+      ` : ""}
+
+      <!-- UNIFIED CONTROL DOCK -->
+      <section class="card stack">
+        <!-- Step selector -->
+        <div class="grid-4">
+          ${[1, 2, 3, 4].map(i => `
+            <button class="tab ${i === s ? "active" : ""}" style="text-align:left;padding:10px 12px;" onclick="labAction('/api/step',{step:${i},auto_start:true})">
+              <div style="font-size:11px;opacity:0.8;">THÍ NGHIỆM ${i}</div>
+              <div style="font-size:13px;font-weight:700;margin-top:2px;">${LAB_GUIDES[i].short.replace(/^Bước \d+ · /,"")}</div>
+            </button>
+          `).join("")}
+        </div>
+
+        <!-- Master Playback Controls -->
+        <div class="row" style="padding-top:10px;border-top:1px solid var(--border-soft);">
+          <div class="flex-gap">
+            <button class="btn btn-primary" onclick="labAction('/api/resume')">▶ Chạy / Tiếp tục</button>
+            <button class="btn btn-warning" onclick="labAction('/api/pause')">⏸ Dừng lại</button>
+            <button class="btn" onclick="labAction('/api/step',{step:${Math.max(1, s - 1)},auto_start:true})" ${s <= 1 ? "disabled" : ""}>⏮ Quay lại bước trước</button>
+            <button class="btn" onclick="labAction('/api/step',{step:${Math.min(4, s + 1)},auto_start:true})" ${s >= 4 ? "disabled" : ""}>⏭ Sang bước kế</button>
+          </div>
+          <div class="flex-gap">
+            <button class="btn btn-danger btn-sm" onclick="labAction('/api/reset',{clear_storage:true})">🔄 Reset sạch</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- CURRENT EXPERIMENT GUIDE & FOCUSED ACTION BUTTONS -->
+      <section class="card stack">
+        <div class="row">
+          <h2>${G.title}</h2>
+          <div class="flex-gap">
+            <span class="pill ${st.config.no_key ? "pill-warn" : "pill-ok"}">${st.config.no_key ? "Key: TẮT (--no-key)" : "Key: BẬT (device_id)"}</span>
+            ${labMode === "live" ? `
+              <span class="pill ${sv.mosquitto ? "pill-ok" : "pill-err"}">Mosquitto ${sv.mosquitto ? "ON" : "OFF"}</span>
+              <span class="pill ${sv.kafka ? "pill-ok" : "pill-err"}">Kafka ${sv.kafka ? "ON" : "OFF"}</span>
+            ` : ""}
+          </div>
+        </div>
+        <p style="font-size:13.5px;color:var(--text-2);">${G.plain}</p>
+        <ul style="margin:0;padding-left:18px;font-size:13px;color:var(--muted);">
+          ${G.steps.map(x => `<li>${x}</li>`).join("")}
+        </ul>
+
+        <!-- Step-specific experiment buttons -->
+        <div class="flex-gap" style="padding-top:10px;border-top:1px solid var(--border-soft);">
+          ${s === 1 ? `
+            <button class="btn ${!st.config.no_key ? "btn-success" : ""}" onclick="labAction('/api/config/key',{no_key:false})">🔑 Bật Partition Key (device_id)</button>
+            <button class="btn ${st.config.no_key ? "btn-warning" : ""}" onclick="labAction('/api/config/key',{no_key:true})">🎲 Thử tắt Key (--no-key)</button>
+          ` : s === 2 ? `
+            <button class="btn ${st.config.spike_sensor ? "btn-danger" : "btn-warning"}" onclick="labAction('/api/config/spike',{enabled:true,sensor_id:'sensor-03',temp:86.5})">🔥 Bơm quá nhiệt 86.5°C (sensor-03)</button>
+            <button class="btn ${!st.config.spike_sensor ? "btn-success" : ""}" onclick="labAction('/api/config/spike',{enabled:false})">❄️ Trả nhiệt độ bình thường</button>
+            <button class="btn" onclick="openStoragePreview()">📄 Xem file JSONL (${st.storage_file_lines} dòng)</button>
+          ` : s === 3 ? `
+            ${p.storage.running
+              ? `<button class="btn btn-danger" onclick="labAction('/api/component',{role:'storage',action:'stop'})">💥 Tắt tạm Storage (giả lập sập)</button>`
+              : `<button class="btn btn-success" onclick="labAction('/api/component',{role:'storage',action:'start'})">♻️ Bật lại Storage (đọc bù Offset)</button>`}
+            <button class="btn" onclick="openStoragePreview()">📄 Xem sổ JSONL (${st.storage_file_lines} dòng)</button>
+          ` : `
+            ${p.alert2.running
+              ? `<button class="btn btn-warning" onclick="labAction('/api/component',{role:'alert2',action:'stop'})">⚖️ Bớt Alert #2 (xem Rebalance)</button>`
+              : `<button class="btn btn-violet" onclick="labAction('/api/component',{role:'alert2',action:'start'})">⚖️ Thêm Alert #2 (xem Rebalance)</button>`}
+            ${p.sensor.running
+              ? `<button class="btn btn-danger" onclick="labAction('/api/component',{role:'sensor',action:'kill'})">⚡ Rút điện Sensor (kill -9 ➔ LWT)</button>`
+              : `<button class="btn btn-success" onclick="labAction('/api/component',{role:'sensor',action:'start'})">🔌 Bật lại Sensor</button>`}
+          `}
+        </div>
+
+        <div id="labAlertsArea"></div>
+      </section>
+
+      <!-- LIVE VISUAL METRICS AREA (updated smoothly on every tick) -->
+      <div id="labLiveArea"></div>
+
+      <!-- COLLAPSIBLE ADVANCED DRAWER (Logs + Individual Processes) -->
+      <details>
+        <summary>🔧 Mở rộng: Xem Log trực tiếp &amp; Bật/Tắt từng tiến trình riêng</summary>
+        <div class="stack" style="margin-top:12px;">
+          <div id="labAdvProcs" class="flex-gap"></div>
+          <div class="row">
+            <div class="flex-gap">
+              ${[["all","Tất cả"],["system","System"],["sensor","Sensor"],["bridge","Bridge"],["alert1","Alert #1"],["alert2","Alert #2"],["storage","Storage"]].map(([k, lb]) => `
+                <button class="btn btn-sm ${labLogTab === k ? "btn-primary" : ""}" onclick="labLogTab='${k}';renderChapter();">${lb}</button>
+              `).join("")}
+            </div>
+            <div class="flex-gap">
+              <button class="btn btn-sm" id="btnLogScroll" onclick="labAutoScroll=!labAutoScroll;this.textContent=labAutoScroll?'⏸ Đứng cuộn log':'▶ Tự cuộn log';">
+                ${labAutoScroll ? "⏸ Đứng cuộn log" : "▶ Tự cuộn log"}
+              </button>
+              <button class="btn btn-sm" onclick="labLogs=[];renderLabLogs();">🧹 Xóa khung log</button>
+            </div>
+          </div>
+          <div class="log-box" id="labLogBox"></div>
+        </div>
+      </details>
+    </div>
+  `;
+}
+
+function renderLabLiveOnly() {
+  const st = labState || simState;
+  const s = st.current_step;
+  const p = st.processes;
+  const m = st.metrics;
+
+  // Dynamic alert banners (LWT countdown & Overheat)
+  const alertBox = document.getElementById("labAlertsArea");
+  if (alertBox) {
+    let html = "";
+    if (st.lwt_elapsed_s !== null) {
+      const pct = Math.min(100, Math.round((st.lwt_elapsed_s / 15) * 100));
+      html += `
+        <div class="panel" style="border-color:var(--warning);background:var(--warning-bg);margin-top:4px;">
+          <div class="row" style="margin-bottom:6px;">
+            <b style="color:var(--warning);">⏳ Đã rút điện Sensor (kill -9) được ${st.lwt_elapsed_s}s / 15s (1.5 × keepalive)...</b>
+            <span class="mono" style="color:var(--warning);font-weight:700;">${pct}%</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:var(--warning);"></div></div>
+        </div>`;
+    }
+    const hot = Object.entries(m.sensors).find(([, v]) => v.overheat);
+    if (hot) {
+      html += `<div class="panel" style="border-color:var(--danger);background:var(--danger-bg);color:var(--danger);font-weight:700;margin-top:4px;">🚨 CẢNH BÁO QUÁ NHIỆT: ${hot[0]} đang đạt ${hot[1].temp.toFixed(2)}°C (&gt; 80.0°C)!</div>`;
+    }
+    alertBox.innerHTML = html;
+  }
+
+  // Main dynamic visualization grid
+  const liveArea = document.getElementById("labLiveArea");
+  if (liveArea) {
+    const lag = Math.max(0, m.bridge_count - m.storage_count);
+    let leftCard = "";
+
+    if (s === 1) {
+      const rows = ["sensor-01", "sensor-02", "sensor-03", "NONE"].map(k => {
+        const r = m.partitions[k] || { "0": 0, "1": 0, "2": 0, last: null };
+        const sum = (r["0"] || 0) + (r["1"] || 0) + (r["2"] || 0);
+        if (k === "NONE" && sum === 0) return "";
+        return `
+          <tr>
+            <td><b>${k === "NONE" ? "Không khóa (NONE)" : k}</b></td>
+            <td class="mono" style="${r.last === 0 ? "color:var(--primary);font-weight:800;" : ""}">${r["0"] || 0}</td>
+            <td class="mono" style="${r.last === 1 ? "color:var(--primary);font-weight:800;" : ""}">${r["1"] || 0}</td>
+            <td class="mono" style="${r.last === 2 ? "color:var(--primary);font-weight:800;" : ""}">${r["2"] || 0}</td>
+            <td>${r.last !== null ? `<span class="pill pill-info mono">P${r.last}</span>` : "-"}</td>
+          </tr>`;
+      }).join("");
+      leftCard = `
+        <div class="card stack">
+          <div class="row"><h3>🧩 Phân phối vào 3 Partition (iot.temperature)</h3><span class="mono muted" style="font-size:12px;">Tổng qua Bridge: ${m.bridge_count}</span></div>
+          <table><thead><tr><th>Key</th><th>P0</th><th>P1</th><th>P2</th><th>Mới nhất</th></tr></thead><tbody>${rows}</tbody></table>
+        </div>`;
+    } else if (s === 2 || s === 3) {
+      leftCard = `
+        <div class="card stack">
+          <h3>${s === 2 ? "👥 2 Consumer Group đọc song song" : "♻️ Theo dõi Consumer Lag & Đọc bù Offset"}</h3>
+          <table>
+            <tbody>
+              <tr><td>Tin <b>Bridge ➔ Kafka</b></td><td class="mono"><b>${m.bridge_count}</b></td></tr>
+              <tr><td>Nhóm <b>Alert</b> đã xử lý</td><td class="mono"><b>${m.alert_count}</b> <span class="pill ${p.alert1.running ? "pill-ok" : ""}">${p.alert1.running ? "RUNNING" : "STOPPED"}</span></td></tr>
+              <tr><td>Nhóm <b>Storage</b> đã ghi DB</td><td class="mono"><b>${m.storage_count}</b> <span class="pill ${p.storage.running ? "pill-ok" : "pill-warn"}">${p.storage.running ? "RUNNING" : "TẠM TẮT"}</span></td></tr>
+              <tr><td><b>Consumer Lag (Storage chưa kịp đọc)</b></td><td><span class="pill ${lag > 0 ? "pill-warn" : "pill-ok"} mono">${lag} bản tin</span></td></tr>
+              <tr><td>Độ trễ End-to-End gần nhất</td><td class="mono">${m.last_latency_ms !== null ? m.last_latency_ms + " ms" : "-"}</td></tr>
+            </tbody>
+          </table>
+        </div>`;
+    } else {
+      const r1 = (m.rebalance.alert1 || []).join(", ") || (p.alert1.running ? "đang chờ nhận..." : "đang tắt");
+      const r2 = (m.rebalance.alert2 || []).join(", ") || (p.alert2.running ? "đang chia lại..." : "đang tắt");
+      leftCard = `
+        <div class="card stack">
+          <h3>⚖️ Chia Partition (Rebalance) &amp; Sự kiện LWT</h3>
+          <table>
+            <tbody>
+              <tr><td><b>Alert #1</b> giữ</td><td class="mono" style="font-size:12px;">${r1}</td></tr>
+              <tr><td><b>Alert #2</b> giữ</td><td class="mono" style="font-size:12px;">${r2}</td></tr>
+              <tr><td><b>Bản tin LWT OFFLINE đã bắt</b></td><td>${m.lwt_events.length ? m.lwt_events.map(e => `<span class="pill pill-err" style="margin:2px;">${e.ts} · ${e.device}</span>`).join("") : "<span class='muted'>Chưa có (hãy bấm Rút điện Sensor)</span>"}</td></tr>
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    const sensorRows = Object.entries(m.sensors).map(([k, v]) => {
+      const cls = v.status === "ONLINE" ? "pill-ok" : v.status.includes("LWT") ? "pill-err" : v.status !== "IDLE" ? "pill-warn" : "";
+      return `
+        <tr>
+          <td><b>${k}</b></td>
+          <td class="mono">#${v.seq || 0}</td>
+          <td>${v.temp !== null ? `<span class="pill ${v.overheat ? "pill-err" : ""} mono">${v.temp.toFixed(1)}°C</span>` : "-"}</td>
+          <td><span class="pill ${cls}">${v.status}</span></td>
+        </tr>`;
+    }).join("");
+
+    liveArea.innerHTML = `
+      <div class="grid-2">
+        ${leftCard}
+        <div class="card stack">
+          <h3>🌡️ Trạng thái 3 Cảm biến (MQTT &amp; LWT)</h3>
+          <table><thead><tr><th>Thiết bị</th><th>Seq</th><th>Nhiệt độ</th><th>Trạng thái</th></tr></thead><tbody>${sensorRows}</tbody></table>
+        </div>
+      </div>`;
+  }
+
+  // Advanced process chips
+  const adv = document.getElementById("labAdvProcs");
+  if (adv) {
+    const names = { sensor: "Sensor", bridge: "Bridge", alert1: "Alert #1", alert2: "Alert #2", storage: "Storage" };
+    adv.innerHTML = Object.entries(names).map(([id, lb]) => {
+      const rp = p[id];
+      return `
+        <div class="pill" style="padding:5px 8px;">
+          <span class="dot ${rp.running ? "ok" : ""}"></span>
+          <b>${lb}</b>
+          <span class="mono muted" style="font-size:11px;">${rp.running ? `PID ${rp.pid}` : "OFF"}</span>
+          ${rp.running
+            ? `<button class="btn btn-sm" style="padding:2px 7px;" onclick="labAction('/api/component',{role:'${id}',action:'stop'})">Dừng</button>`
+            : `<button class="btn btn-sm btn-success" style="padding:2px 7px;" onclick="labAction('/api/component',{role:'${id}',action:'start'})">Bật</button>`}
+        </div>`;
+    }).join("");
+  }
+
+  renderLabLogs();
+}
+
+function renderLabLogs() {
+  const box = document.getElementById("labLogBox");
+  if (!box) return;
+  const prevTop = box.scrollTop;
+  const list = labLogTab === "all" ? labLogs : labLogs.filter(l => l.role === labLogTab);
+  box.innerHTML = list.length ? list.map(l => {
+    const color = l.text.includes("QUA NHIET") || l.text.includes("LWT") ? "#fca5a5"
+                : l.text.includes("REBALANCE") ? "#d8b4fe"
+                : l.role === "bridge" ? "#7dd3fc" : "#cbd5e1";
+    return `<div class="log-line"><span style="color:#64748b">${l.ts}</span> <b style="color:#38bdf8">[${l.role}]</b> <span style="color:${color}">${esc(l.text)}</span></div>`;
+  }).join("") : `<div class="muted">Chưa có log. Bấm <b>▶ Chạy / Tiếp tục</b> để bắt đầu thu thập dữ liệu.</div>`;
+  box.scrollTop = labAutoScroll ? box.scrollHeight : prevTop;
+}
+
+// =========================================================================
+// 7. CHAPTER 3 — THEORY, HISTORY, CODE & DOCKER NETWORKING
+// =========================================================================
+function mqttMatch(pat, topic) {
+  const p = pat.split("/"), t = topic.split("/");
+  for (let i = 0; i < p.length; i++) {
+    if (p[i] === "#") return true;
+    if (i >= t.length) return false;
+    if (p[i] !== "+" && p[i] !== t[i]) return false;
+  }
+  return p.length === t.length;
+}
+function computeWildcard(val) {
+  return ["iot/sensors/+/temp", "iot/sensors/+/status", "iot/#"].map(pat =>
+    `<div>${mqttMatch(pat, val.trim()) ? "✅ KHỚP" : "❌ KHÔNG"} | Subscribe: <b>${pat}</b></div>`
+  ).join("");
+}
+function runQosSim() {
+  qosTrace = qosLevel === 0
+    ? ["[Sensor] ──(PUBLISH temp=30.5°C, QoS 0)──▶ [Mosquitto]", "✅ Xong ngay (nhanh nhất, rớt Wi-Fi là mất tin)."]
+    : qosLevel === 1
+    ? ["[Sensor] ──(PUBLISH temp=30.5°C, QoS 1)──▶ [Mosquitto]", "[Sensor] ◀──(PUBACK xác nhận đã nhận)────── [Mosquitto]", "✅ Đảm bảo tới nơi (At-least-once — mặc định trong lab)."]
+    : ["[Sensor] ──(1. PUBLISH)──▶ [Mosquitto]", "[Sensor] ◀──(2. PUBREC)──── [Mosquitto]", "[Sensor] ──(3. PUBREL)───▶ [Mosquitto]", "[Sensor] ◀──(4. PUBCOMP)─── [Mosquitto]", "✅ Đúng 1 lần (4 bước bắt tay, độ trễ cao nhất)."];
+  renderChapter();
+}
+function runLwtSim(mode) {
+  if (lwtSimTimer) { clearInterval(lwtSimTimer); lwtSimTimer = null; }
+  if (mode !== "abrupt") { lwtSimState = mode; renderChapter(); return; }
+  lwtSimState = "abrupt_wait"; lwtSimSec = 0; renderChapter();
+  lwtSimTimer = setInterval(() => {
+    lwtSimSec += 1;
+    if (lwtSimSec >= 3) { clearInterval(lwtSimTimer); lwtSimTimer = null; lwtSimState = "abrupt_lwt"; }
+    if (activeChapter === "theory" && theoryTab === "mqtt") renderChapter();
+  }, 850);
+}
+function kSimReset() { kSimParts=[[],[],[]]; kSimSeq={"sensor-01":0,"sensor-02":0,"sensor-03":0}; kSimTotal=0; kSimAlertOff=0; kSimStorageOff=0; renderChapter(); }
+function kSimSend(dev) {
+  kSimSeq[dev] += 1;
+  const hm = { "sensor-01": 0, "sensor-02": 1, "sensor-03": 2 };
+  const idx = kSimKeyOn ? hm[dev] : Math.floor(Math.random() * 3);
+  kSimParts[idx].push({ dev, seq: kSimSeq[dev] });
+  kSimTotal += 1; kSimAlertOff = kSimTotal;
+  if (kSimStorageUp) kSimStorageOff = kSimTotal;
+  renderChapter();
+}
+function kSimToggleStorage() { kSimStorageUp = !kSimStorageUp; if (kSimStorageUp) kSimStorageOff = kSimTotal; renderChapter(); }
+
+function renderChapterTheory() {
+  const subTabs = [
+    ["hood",    "🔍 Mổ bụng Code Bên Trong"],
+    ["history", "📜 Lịch sử 1999–Nay"],
+    ["mqtt",    "📡 MQTT & Code mẫu"],
+    ["kafka",   "⚡ Kafka, Bridge & Code"],
+    ["docker",  "🐳 Docker, Cổng mạng & Lỗi"],
+    ["prod",    "🚀 Lab vs Production"],
+  ];
+
+  let body = "";
+  if (theoryTab === "hood") {
+    const h = UNDER_THE_HOOD[hoodTab];
+    body = `
+      <section class="card stack">
+        <div>
+          <h2>Mổ bụng Code Bên Trong: Thư viện &amp; Broker thực sự làm gì bên dưới?</h2>
+          <p class="sub-p">Chọn từng chức năng để xem <b>dòng code bạn gọi</b> ➔ <b>gói byte / cấu trúc thật</b> ➔ <b>mã giả (pseudocode) chạy bên trong Mosquitto &amp; Kafka</b>:</p>
+        </div>
+        <div class="flex-gap">
+          ${Object.entries(UNDER_THE_HOOD).map(([k, v]) => `
+            <button class="tab ${hoodTab === k ? "active" : ""}" onclick="hoodTab='${k}';renderChapter();">${v.tab}</button>
+          `).join("")}
+        </div>
+        <div class="panel stack">
+          <h3>${h.title}</h3>
+          <p style="font-size:13.5px;">${h.summary}</p>
+          <div class="grid-2">
+            <div class="stack" style="gap:6px;">
+              <div style="font-size:12px;font-weight:700;color:var(--primary);">1️⃣ Dòng code bạn viết ở ngoài</div>
+              <pre class="code">${esc(h.caller)}</pre>
+            </div>
+            <div class="stack" style="gap:6px;">
+              <div style="font-size:12px;font-weight:700;color:var(--success);">2️⃣ Cấu trúc gói tin / Dữ liệu thực tế</div>
+              <pre class="packet">${esc(h.wire)}</pre>
+            </div>
+          </div>
+          <div class="stack" style="gap:6px;">
+            <div class="row">
+              <div style="font-size:12px;font-weight:700;color:var(--warning);">3️⃣ Mã giả mô tả cơ chế chạy ngầm bên trong (đọc từng dòng là hiểu bản chất!)</div>
+              <button class="btn btn-sm" onclick="copyText(this, UNDER_THE_HOOD['${hoodTab}'].pseudo)">📋 Copy mã giả</button>
+            </div>
+            <pre class="code">${esc(h.pseudo)}</pre>
+          </div>
+        </div>
+      </section>`;
+  } else if (theoryTab === "history") {
+    const t = TIMELINE[historyIdx];
+    body = `
+      <section class="card stack">
+        <div>
+          <h2>Dòng thời gian lịch sử: Từ đường ống dầu sa mạc đến nền tảng dữ liệu lớn</h2>
+          <p class="sub-p">Bấm vào từng mốc năm để hiểu nguồn gốc tên gọi <b>MQTT</b>, <b>Mosquitto</b>, <b>Kafka</b> và <b>KRaft</b>:</p>
+        </div>
+        <div class="grid-3">
+          ${TIMELINE.map((item, i) => `
+            <button class="tab ${i === historyIdx ? "active" : ""}" style="text-align:left;padding:11px 12px;" onclick="historyIdx=${i};renderChapter();">
+              <div class="mono" style="font-size:11.5px;opacity:0.85;">${item.year} · ${item.track}</div>
+              <div style="font-weight:700;margin-top:3px;">${item.title}</div>
+            </button>
+          `).join("")}
+        </div>
+        <div class="panel stack">
+          <div class="flex-gap">
+            <span class="pill pill-info mono">${t.year}</span>
+            <span class="pill">${t.track}</span>
+            <span class="muted" style="font-size:12.5px;">Tác giả: <b style="color:var(--text);">${t.who}</b></span>
+          </div>
+          <h3>${t.title}</h3>
+          <p>${t.summary}</p>
+          ${deepBlock("Điểm nhấn đưa vào báo cáo", t.deep)}
+        </div>
+      </section>`;
+  } else if (theoryTab === "mqtt") {
+    const ex = MQTT_CODES[mqttCodeTab];
+    body = `
+      <div class="grid-2">
+        <section class="card stack">
+          <h3>A. Mô phỏng 3 mức QoS</h3>
+          <div class="flex-gap">
+            ${[0,1,2].map(q => `<button class="tab ${qosLevel === q ? "active" : ""}" onclick="qosLevel=${q};renderChapter();">QoS ${q}</button>`).join("")}
+            <button class="btn btn-sm btn-primary" onclick="runQosSim()">▶ Gửi thử</button>
+          </div>
+          <div class="panel" style="font-size:13px;">
+            ${qosLevel === 0 ? "<b>QoS 0 (At most once):</b> Gửi 1 gói PUBLISH rồi quên luôn — nhanh nhất, có thể mất." :
+              qosLevel === 1 ? "<b>QoS 1 (At least once — mặc định):</b> PUBLISH ➔ chờ PUBACK — đảm bảo tới, có thể trùng nếu mất ACK." :
+              "<b>QoS 2 (Exactly once):</b> Bắt tay 4 bước PUBLISH ➔ PUBREC ➔ PUBREL ➔ PUBCOMP — không mất, không trùng nhưng chậm nhất."}
+          </div>
+          <pre class="packet" style="min-height:84px;">${qosTrace.length ? esc(qosTrace.join("\n")) : 'Bấm "Gửi thử" để xem bắt tay gói tin...'}</pre>
+        </section>
+
+        <section class="card stack">
+          <h3>B. Mô phỏng Keep-Alive &amp; "Di chúc" LWT</h3>
+          <div class="flex-gap">
+            <button class="btn btn-sm" onclick="runLwtSim('online')">🔌 Kết nối lại</button>
+            <button class="btn btn-sm" onclick="runLwtSim('graceful')">👋 Ctrl+C (DISCONNECT)</button>
+            <button class="btn btn-sm btn-danger" onclick="runLwtSim('abrupt')">⚡ Rút điện (kill -9)</button>
+          </div>
+          <div class="panel" style="font-size:13px;">
+            Trạng thái tại Mosquitto:
+            <div style="margin-top:6px;">
+              <span class="pill ${lwtSimState === "online" ? "pill-ok" : lwtSimState === "abrupt_lwt" ? "pill-err" : "pill-warn"}">
+                ${lwtSimState === "online" ? "ONLINE (Đang gửi PINGREQ định kỳ)" :
+                  lwtSimState === "graceful" ? "OFFLINE_GRACEFUL (Gửi DISCONNECT ➔ Hủy LWT)" :
+                  lwtSimState === "abrupt_wait" ? `Chờ hết 1.5×keepalive (${lwtSimSec}/3s mô phỏng ~ 15s thật)...` :
+                  "🚨 OFFLINE (Mosquitto tự phát LWT sang Kafka!)"}
+              </span>
+            </div>
+            ${deepBlock("Retained Message & Persistent Session", "<code>retain=True</code> giữ trạng thái cuối cho người mới vào; <code>clean_session=False</code> + <code>persistence true</code> giữ tin QoS 1/2 khi Bridge tạm rớt mạng.")}
+          </div>
+        </section>
+      </div>
+
+      <section class="card stack">
+        <h3>C. Thử nghiệm Topic &amp; Wildcard (+ và #)</h3>
+        <div class="grid-2">
+          <div class="stack">
+            <input id="wcIn" class="input mono" value="iot/sensors/sensor-01/temp" oninput="document.getElementById('wcOut').innerHTML=computeWildcard(this.value)" />
+            <div class="flex-gap">
+              ${["iot/sensors/sensor-01/temp","iot/sensors/sensor-03/status","iot/sensors/room2/sensor-01/temp"].map(s =>
+                `<button class="btn btn-sm mono" onclick="document.getElementById('wcIn').value='${s}';document.getElementById('wcOut').innerHTML=computeWildcard('${s}');">${s}</button>`
+              ).join("")}
+            </div>
+          </div>
+          <div id="wcOut" class="panel mono" style="font-size:12.5px;">${computeWildcard("iot/sensors/sensor-01/temp")}</div>
+        </div>
+      </section>
+
+      <section class="card stack">
+        <h2>D. Ví dụ Code MQTT cụ thể (Python · CLI · ESP32)</h2>
+        <div class="flex-gap">
+          ${[["pub","1. Publisher"],["sub","2. Subscriber"],["lwt","3. LWT & Session"],["cli","4. CLI & ESP32"]].map(([k, lb]) =>
+            `<button class="tab ${mqttCodeTab === k ? "active" : ""}" onclick="mqttCodeTab='${k}';renderChapter();">${lb}</button>`
+          ).join("")}
+        </div>
+        <div class="panel stack">
+          <div class="row"><h3>${ex.title}</h3><button class="btn btn-sm" onclick="copyText(this, MQTT_CODES['${mqttCodeTab}'].code)">📋 Copy code</button></div>
+          <p class="muted" style="font-size:13px;">${ex.desc}</p>
+          <pre class="code">${esc(ex.code)}</pre>
+          <ul style="margin:0;padding-left:18px;font-size:13px;">${ex.points.map(pt => `<li>${pt}</li>`).join("")}</ul>
+        </div>
+      </section>`;
+  } else if (theoryTab === "kafka") {
+    const ex = KAFKA_CODES[kafkaCodeTab];
+    const lag = kSimTotal - kSimStorageOff;
+    body = `
+      <section class="card stack">
+        <div class="row">
+          <div><h3>A. Sandbox 3 Partition &amp; Partition Key</h3><p class="sub-p">Bật/tắt khóa <code>device_id</code> rồi bấm gửi thử:</p></div>
+          <div class="flex-gap">
+            <button class="tab ${kSimKeyOn ? "active" : ""}" onclick="kSimKeyOn=true;kSimReset();">🔑 Key = device_id</button>
+            <button class="tab ${!kSimKeyOn ? "active" : ""}" onclick="kSimKeyOn=false;kSimReset();">🎲 --no-key</button>
+          </div>
+        </div>
+        <div class="flex-gap">
+          ${["sensor-01","sensor-02","sensor-03"].map(id => `<button class="btn btn-sm btn-primary" onclick="kSimSend('${id}')">+ Gửi ${id}</button>`).join("")}
+          <button class="btn btn-sm" onclick="kSimSend('sensor-01');kSimSend('sensor-02');kSimSend('sensor-03');">⚡ Gửi cả 3</button>
+          <button class="btn btn-sm ${kSimStorageUp ? "btn-danger" : "btn-success"}" onclick="kSimToggleStorage()">${kSimStorageUp ? "💥 Tắt tạm Storage" : "♻️ Bật Storage (Đọc bù)"}</button>
+        </div>
+        <div class="grid-3">
+          ${[0,1,2].map(p => `
+            <div class="panel">
+              <div class="row" style="margin-bottom:8px;"><b>Partition ${p}</b><span class="mono muted">${kSimParts[p].length} tin</span></div>
+              <div class="mono" style="font-size:12px;max-height:130px;overflow-y:auto;">
+                ${kSimParts[p].length ? kSimParts[p].map((m, off) => `<div style="padding:4px 7px;margin-bottom:4px;border-radius:6px;background:var(--surface);border:1px solid var(--border-soft);">@off=${off} · <b>${m.dev}</b> (Seq=${m.seq})</div>`).join("") : `<span class="muted">(Trống)</span>`}
+              </div>
+            </div>
+          `).join("")}
+        </div>
+        <div class="grid-2">
+          <div class="panel"><b>🚨 alert-service-group:</b> Đã đọc <b>${kSimAlertOff}/${kSimTotal}</b> (Lag = 0)</div>
+          <div class="panel"><b>💾 db-writer-group:</b> <span class="pill ${kSimStorageUp ? "pill-ok" : "pill-err"}">${kSimStorageUp ? "RUNNING" : "SẬP"}</span> · Đã lưu <b>${kSimStorageOff}/${kSimTotal}</b> · <span class="pill ${lag > 0 ? "pill-warn" : "pill-ok"}">Lag = ${lag}</span></div>
+        </div>
+      </section>
+
+      <section class="card stack">
+        <h3>B. So sánh 3 cách làm Cầu nối (Bridge) ngoài thực tế</h3>
+        <table>
+          <thead><tr><th>Phương án</th><th>Ưu điểm</th><th>Nhược điểm</th></tr></thead>
+          <tbody>
+            <tr><td><b>1. Custom Bridge (bridge.py)</b></td><td>Linh hoạt tuyệt đối: gắn <code>bridge_ts</code>, chuẩn hóa JSON, kiểm soát Key.</td><td>Tự quản lý scale &amp; giám sát tiến trình.</td></tr>
+            <tr><td><b>2. Kafka Connect MQTT Source</b></td><td>Chuẩn công nghiệp, cấu hình JSON, scale dễ trong cụm lớn.</td><td>Khó chèn logic biến đổi dữ liệu phức tạp.</td></tr>
+            <tr><td><b>3. Plugin trong EMQX / HiveMQ</b></td><td>Độ trễ thấp nhất, chịu hàng triệu kết nối.</td><td>Tính năng Kafka Bridge thường ở bản Enterprise trả phí.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="card stack">
+        <h2>C. Ví dụ Code Kafka thực tế (Python &amp; CLI)</h2>
+        <div class="flex-gap">
+          ${[["prod","1. Producer + Key"],["cons","2. Consumer + Manual Commit"],["cli","3. Kafka Docker CLI"]].map(([k, lb]) =>
+            `<button class="tab ${kafkaCodeTab === k ? "active" : ""}" onclick="kafkaCodeTab='${k}';renderChapter();">${lb}</button>`
+          ).join("")}
+        </div>
+        <div class="panel stack">
+          <div class="row"><h3>${ex.title}</h3><button class="btn btn-sm" onclick="copyText(this, KAFKA_CODES['${kafkaCodeTab}'].code)">📋 Copy code</button></div>
+          <p class="muted" style="font-size:13px;">${ex.desc}</p>
+          <pre class="code">${esc(ex.code)}</pre>
+          <ul style="margin:0;padding-left:18px;font-size:13px;">${ex.points.map(pt => `<li>${pt}</li>`).join("")}</ul>
+        </div>
+      </section>`;
+  } else if (theoryTab === "docker") {
+    body = `
+      <section class="card stack">
+        <div>
+          <h2>Bản đồ Cổng mạng &amp; Vì sao Kafka cần 3 Listener trong Docker</h2>
+          <p class="sub-p">Phần kiến thức triển khai hạ tầng giúp bạn trả lời gọn gàng khi giảng viên hỏi về <code>docker-compose.yml</code>.</p>
+        </div>
+        <table>
+          <thead><tr><th>Cổng</th><th>Dịch vụ / Listener</th><th>Ai kết nối vào?</th><th>Ý nghĩa</th></tr></thead>
+          <tbody>
+            <tr><td class="mono"><b>1883</b></td><td>Mosquitto (MQTT)</td><td><code>sensor.py</code>, <code>bridge.py</code>, ESP32</td><td>Cổng chuẩn MQTT không mã hóa (bản Production dùng TLS 8883).</td></tr>
+            <tr><td class="mono"><b>9092</b></td><td>Kafka <code>PLAINTEXT_HOST</code></td><td><code>bridge.py</code>, <code>consumer.py</code> trên máy host</td><td>Quảng bá <code>localhost:9092</code> để code Python ngoài Docker gọi vào.</td></tr>
+            <tr><td class="mono"><b>29092</b></td><td>Kafka <code>PLAINTEXT</code></td><td>Container <code>iot-kafka-ui</code></td><td>Giao tiếp nội bộ mạng Docker qua tên dịch vụ <code>kafka:29092</code>.</td></tr>
+            <tr><td class="mono"><b>29093</b></td><td>Kafka <code>CONTROLLER</code></td><td>Chính Kafka (KRaft Quorum)</td><td>Kênh riêng cho KRaft quản lý metadata nội bộ, thay thế ZooKeeper.</td></tr>
+            <tr><td class="mono"><b>8080</b></td><td>Kafka UI</td><td>Trình duyệt Windows</td><td>Xem trực quan Topics, Messages, Partitions và Consumer Lag.</td></tr>
+            <tr><td class="mono"><b>8090</b></td><td>Web Lab Studio</td><td>Trình duyệt Windows</td><td>Giao diện điều khiển toàn bộ 4 thí nghiệm &amp; học lý thuyết này.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="card stack">
+        <h2>Sổ tay Xử lý Lỗi Triển khai Thực tế (Troubleshooting)</h2>
+        <div class="stack">
+          <details open>
+            <summary>1. Lỗi Kafka 3.9 KRaft: "advertised.listeners cannot use 0.0.0.0"</summary>
+            <p style="margin-top:8px;font-size:13px;">Kafka 3.9 kiểm tra chặt hơn với KRaft Controller: không cho <code>CONTROLLER</code> bind <code>0.0.0.0</code>. Cách sửa chuẩn: đặt <code>hostname: kafka</code> và <code>KAFKA_LISTENERS: PLAINTEXT://kafka:29092,CONTROLLER://kafka:29093,PLAINTEXT_HOST://0.0.0.0:9092</code>.</p>
+          </details>
+          <details>
+            <summary>2. Lỗi Ubuntu khi tạo venv: "ensurepip is not available"</summary>
+            <p style="margin-top:8px;font-size:13px;">Cài gói đúng phiên bản Python (vd Python 3.14): <code>rm -rf .venv && sudo apt install -y python3.14-venv && python3 -m venv .venv</code>.</p>
+          </details>
+          <details>
+            <summary>3. Không vào được Kafka UI (:8080) hoặc Web Lab (:8090) từ máy Windows</summary>
+            <p style="margin-top:8px;font-size:13px;">Mở cổng tường lửa UFW trên máy ảo Ubuntu: <code>sudo ufw allow 8080/tcp && sudo ufw allow 8090/tcp</code>, rồi vào bằng IP máy ảo (vd <code>http://192.168.1.16:8090</code>).</p>
+          </details>
+          <details>
+            <summary>4. Muốn xóa sạch dữ liệu cũ &amp; Offset để chạy lại từ đầu</summary>
+            <p style="margin-top:8px;font-size:13px;">Chạy <code>docker compose down -v && docker compose up -d</code> — cờ <code>-v</code> xóa sạch Volume <code>kafka_data</code> và <code>mosquitto_data</code>.</p>
+          </details>
+        </div>
+      </section>`;
+  } else {
+    const rows = [
+      ["Bảo mật kết nối", "allow_anonymous true, cổng 1883/9092 PLAINTEXT.", "Bật TLS/SSL (MQTT 8883, Kafka 9093), mTLS chứng chỉ cho cảm biến + phân quyền ACL theo topic."],
+      ["Độ sẵn sàng cụm", "Kafka Single-Node, Replication Factor = 1.", "Cụm Kafka ≥ 3 node, RF = 3, min.insync.replicas = 2 để chịu chết 1 server không mất dữ liệu."],
+      ["Lưu trữ & Biểu đồ", "Ghi tệp JSONL (telemetry_storage.jsonl).", "Time-Series DB chuyên dụng (TimescaleDB / InfluxDB) + Dashboard Grafana thời gian thực."],
+      ["Phát hiện bất thường", "So sánh ngưỡng tĩnh (temp > 80.0°C).", "Apache Flink / Kafka Streams tính trung bình trượt (Sliding Window) và tốc độ tăng nhiệt."],
+      ["Tin trùng & Tin hỏng", "In [RAW] và bỏ qua JSON lỗi.", "Idempotent Consumer (khử trùng theo device_id + seq) + Dead Letter Queue (iot.temperature.dlq)."],
+      ["Đo kiểm hiệu năng", "3 cảm biến mỗi 2 giây.", "Benchmark 100+ cảm biến, đo Throughput (msg/s) và Latency p95/p99 từ ts ➔ bridge_ts ➔ consumer."]
+    ];
+    body = `
+      <section class="card stack">
+        <div>
+          <h2>Từ Bản Lab Demo ➔ Hệ thống Thực tế (Production)</h2>
+          <p class="sub-p">Đưa bảng này vào Chương 5 ("Đánh giá &amp; Hướng phát triển") của báo cáo sẽ rất thuyết phục hội đồng.</p>
+        </div>
+        <table>
+          <thead><tr><th>Khía cạnh</th><th>Bản Lab Hiện tại</th><th>Nâng cấp Ngoài Thực tế</th></tr></thead>
+          <tbody>${rows.map(r => `<tr><td><b>${r[0]}</b></td><td class="muted">${r[1]}</td><td>${r[2]}</td></tr>`).join("")}</tbody>
+        </table>
+      </section>`;
+  }
+
+  return `
+    <div class="stack">
+      <div>
+        <h1>Lý thuyết Chuyên sâu &amp; Code mẫu</h1>
+        <p class="sub-p">Chọn đúng phần bạn cần học — mọi thuật ngữ có gạch chân đều hỗ trợ rê chuột xem nhanh.</p>
+      </div>
+      <div class="tabs">
+        ${subTabs.map(([k, lb]) => `<button class="tab ${theoryTab === k ? "active" : ""}" onclick="theoryTab='${k}';renderChapter();">${lb}</button>`).join("")}
+      </div>
+      ${body}
+    </div>`;
+}
+
+// =========================================================================
+// 8. CHAPTER 4 — GLOSSARY (36 TERMS)
+// =========================================================================
+function getFilteredGlossary() {
+  const q = glossaryQuery.trim().toLowerCase();
+  return GLOSSARY.filter(g => {
+    if (glossaryCat !== "all" && g.cat !== glossaryCat) return false;
+    if (!q) return true;
+    return g.term.toLowerCase().includes(q) || g.full.toLowerCase().includes(q) ||
+           g.simple.toLowerCase().includes(q) || g.deep.toLowerCase().includes(q) ||
+           g.code.toLowerCase().includes(q);
+  });
+}
+
+function renderGlossaryCardsHtml() {
+  const list = getFilteredGlossary();
+  const names = { core: "Nền tảng", mqtt: "MQTT", bridge: "Bridge", kafka: "Kafka", docker: "Docker & Mạng" };
+  if (!list.length) return `<div class="panel muted">Không tìm thấy thuật ngữ phù hợp.</div>`;
+  return list.map(g => `
+    <article class="panel stack" style="gap:8px;justify-content:space-between;">
+      <div class="stack" style="gap:5px;">
+        <div class="row" style="gap:6px;">
+          <h3>${esc(g.term)}</h3>
+          <span class="pill" style="font-size:11px;padding:2px 8px;">${names[g.cat]}</span>
+        </div>
+        <div class="mono" style="font-size:11.5px;color:var(--primary);">${esc(g.full)}</div>
+        <p style="font-size:13px;"><b>Hiểu nôm na:</b> ${esc(g.simple)}</p>
+        ${deepMode ? `<p class="muted" style="font-size:12.5px;"><b>Kỹ thuật:</b> ${esc(g.deep)}</p>` : ""}
+      </div>
+      <div class="mono muted" style="font-size:11.5px;padding-top:8px;border-top:1px solid var(--border-soft);">
+        Trong đồ án: <span style="color:var(--text);">${esc(g.code)}</span>
+      </div>
+    </article>`).join("");
+}
+
+function updateGlossaryGrid() {
+  const grid = document.getElementById("glossaryGrid");
+  const cnt = document.getElementById("glossaryCnt");
+  if (grid) grid.innerHTML = renderGlossaryCardsHtml();
+  if (cnt) cnt.textContent = `${getFilteredGlossary().length} / ${GLOSSARY.length} thuật ngữ`;
+}
+
+function renderChapterGlossary() {
+  const cats = [
+    ["all", `Tất cả (${GLOSSARY.length})`],
+    ["core", "Nền tảng"],
+    ["mqtt", "MQTT & Mosquitto"],
+    ["bridge", "Bridge"],
+    ["kafka", "Apache Kafka"],
+    ["docker", "Docker & Mạng"],
+  ];
+  return `
+    <div class="stack">
+      <div class="row">
+        <div>
+          <h1>Từ điển Thuật ngữ Chuyên ngành (A–Z)</h1>
+          <p class="sub-p">Giải thích đầy đủ 36 thuật ngữ từ IoT, MQTT, Bridge, Kafka đến Docker — kèm mẹo nhấn <code>Ctrl+K</code> để tra ở mọi nơi.</p>
+        </div>
+        <span id="glossaryCnt" class="pill pill-info mono">${getFilteredGlossary().length} / ${GLOSSARY.length} thuật ngữ</span>
+      </div>
+
+      <section class="card stack">
+        <div class="row">
+          <div class="flex-gap">
+            ${cats.map(([k, lb]) => `<button class="tab ${glossaryCat === k ? "active" : ""}" onclick="glossaryCat='${k}';renderChapter();">${lb}</button>`).join("")}
+          </div>
+          <div style="min-width:240px;flex:0 1 280px;">
+            <input class="input mono" value="${esc(glossaryQuery)}" placeholder="Tìm: lwt, offset, kraft, listener..." oninput="glossaryQuery=this.value;updateGlossaryGrid();" />
+          </div>
+        </div>
+        <div id="glossaryGrid" class="grid-2">${renderGlossaryCardsHtml()}</div>
+      </section>
+    </div>`;
+}
+
+// =========================================================================
+// 9. CHAPTER 5 — DEFENSE KIT (REPORT OUTLINE + 10 Q&A + QUIZ)
+// =========================================================================
+function renderChapterDefense() {
+  let body = "";
+  if (defenseTab === "outline") {
+    body = `
+      <section class="card stack">
+        <div class="row">
+          <div><h2>Đề cương Báo cáo Đồ án Cuối kỳ (5 Chương chuẩn)</h2><p class="sub-p">Bám sát 100% mã nguồn và 4 thí nghiệm bạn đã triển khai — bấm Copy để dán thẳng vào Word/Docs.</p></div>
+          <button class="btn btn-primary btn-sm" onclick="copyText(this, REPORT_OUTLINE)">📋 Copy đề cương</button>
+        </div>
+        <pre class="code" style="white-space:pre-wrap;">${esc(REPORT_OUTLINE)}</pre>
+      </section>`;
+  } else if (defenseTab === "qa") {
+    body = `
+      <section class="card stack">
+        <div><h2>10 Câu hỏi Phản biện Giảng viên hay hỏi nhất</h2><p class="sub-p">Bấm vào từng câu hỏi để xem đáp án chuẩn ngắn gọn &amp; cách chứng minh ngay trên demo:</p></div>
+        <div class="stack">
+          ${DEFENSE_QA.map((item, i) => `
+            <details ${i === 0 ? "open" : ""}>
+              <summary>${item.q}</summary>
+              <div class="stack" style="margin-top:10px;gap:8px;font-size:13.5px;">
+                <p><b>Trả lời ghi điểm:</b> ${item.a}</p>
+                <div class="pill pill-info" style="width:fit-content;font-size:12px;">🎯 Cách chứng minh: ${item.demo}</div>
+              </div>
+            </details>
+          `).join("")}
+        </div>
+      </section>`;
+  } else {
+    let score = 0;
+    QUIZ_DATA.forEach((q, i) => { if (quizPicks[i] === q.ans) score += 1; });
+    body = `
+      <section class="card stack">
+        <div class="row">
+          <div><h2>Kiểm tra Nhanh Kiến thức (8 câu)</h2><p class="sub-p">Tự đánh giá trước khi lên bảo vệ đồ án:</p></div>
+          <div class="flex-gap">
+            <span class="pill pill-info mono">Điểm: ${score} / ${QUIZ_DATA.length}</span>
+            <button class="btn btn-sm" onclick="for(const k in quizPicks) delete quizPicks[k];renderChapter();">↺ Làm lại</button>
+          </div>
+        </div>
+        <div class="stack">
+          ${QUIZ_DATA.map((item, qi) => {
+            const picked = quizPicks[qi];
+            const ok = picked === item.ans;
+            return `
+              <div class="panel stack" style="gap:8px;">
+                <div style="font-weight:700;">${item.q}</div>
+                <div class="stack" style="gap:6px;">
+                  ${item.opts.map((opt, oi) => {
+                    let st = "";
+                    if (picked !== undefined && oi === item.ans) st = "border-color:var(--success);background:var(--success-bg);";
+                    else if (picked === oi && !ok) st = "border-color:var(--danger);background:var(--danger-bg);";
+                    return `<button class="btn" style="justify-content:flex-start;white-space:normal;text-align:left;${st}" onclick="quizPicks[${qi}]=${oi};renderChapter();">${picked === oi ? "●" : "○"} ${opt}</button>`;
+                  }).join("")}
+                </div>
+                ${picked !== undefined ? `<div style="font-size:12.5px;"><b style="color:${ok ? "var(--success)" : "var(--danger)"}">${ok ? "✅ Chính xác!" : "❌ Chưa đúng."}</b> <span class="muted">${item.tip}</span></div>` : ""}
+              </div>`;
+          }).join("")}
+        </div>
+      </section>`;
+  }
+
+  return `
+    <div class="stack">
+      <div>
+        <h1>Chuẩn bị Báo cáo &amp; Bảo vệ Đồ án</h1>
+        <p class="sub-p">Đầy đủ khung báo cáo 5 chương, bộ 10 câu hỏi phản biện và bài quiz kiểm tra kiến thức.</p>
+      </div>
+      <div class="tabs">
+        ${[["outline","📑 Đề cương Báo cáo"],["qa","🎤 10 Câu hỏi Phản biện"],["quiz","✅ Quiz Tự chấm (8 câu)"]].map(([k, lb]) =>
+          `<button class="tab ${defenseTab === k ? "active" : ""}" onclick="defenseTab='${k}';renderChapter();">${lb}</button>`
+        ).join("")}
+      </div>
+      ${body}
+    </div>`;
+}
+
+// =========================================================================
+// 10. INLINE TERM HOVER TOOLTIP & CTRL+K SPOTLIGHT
+// =========================================================================
+const TERM_RULES = [
+  { re: /\bKAFKA_LISTENERS\b|\bADVERTISED_LISTENERS\b/g, match: "KAFKA_LISTENERS" },
+  { re: /\bPersistent Session\b|\bclean_session=False\b|\bclean_session\b|\bpersistence true\b/gi, match: "Persistent Session" },
+  { re: /\bRetained Message\b|\bRetained\b|\bretain=True\b/gi, match: "Retained Message" },
+  { re: /\bPartition Key\b/gi, match: "Partition Key" },
+  { re: /\bConsumer Group\b/gi, match: "Consumer Group" },
+  { re: /\bConsumer Lag\b/gi, match: "Consumer Lag" },
+  { re: /\bDead Letter Queue\b|\bDLQ\b/g, match: "Dead Letter Queue" },
+  { re: /\bSequential (?:Disk )?I\/O\b|\bCommit Log\b/gi, match: "Commit Log" },
+  { re: /\bZero-Copy\b/gi, match: "Zero-Copy" },
+  { re: /\bMurmur2(?:\s+hash)?\b/gi, match: "Murmur2" },
+  { re: /\benable\.auto\.commit=False\b|\bOffset Commit\b|\bManual Commit\b/gi, match: "Offset Commit" },
+  { re: /\benable\.idempotence=True\b|\bIdempotence\b|\bIdempotent\b/gi, match: "Idempotence" },
+  { re: /\bReplication Factor\b|\bISR\b|\backs=all\b/gi, match: "Replication Factor" },
+  { re: /\bKeep-Alive(?:=\d+s)?\b|\bkeepalive\b|\bPINGREQ\b|\bPINGRESP\b/gi, match: "Keep-Alive" },
+  { re: /\bwill_set\(?\)?|\bconnect\(\)/g, match: "will_set()" },
+  { re: /\bPUBLISH\b|\bDISCONNECT\b/g, match: "PUBLISH & DISCONNECT" },
+  { re: /\bPUBACK\b|\bPUBREC\b|\bPUBREL\b|\bPUBCOMP\b|\bQoS\s*[012]?\b/g, match: "QoS" },
+  { re: /\bLWT\b/g, match: "LWT" },
+  { re: /\bJSONL\b|\bJSON\b/g, match: "JSON & JSONL" },
+  { re: /\bWildcard\b/gi, match: "Wildcard" },
+  { re: /\bPayload\b/gi, match: "Payload" },
+  { re: /\bPartition\b/gi, match: "Kafka Topic & Partition" },
+  { re: /\bOffset\b/gi, match: "Offset" },
+  { re: /\bRebalance\b/gi, match: "Rebalance" },
+  { re: /\bKRaft\b|\bZooKeeper\b/g, match: "KRaft" },
+  { re: /\bbridge_ts\b|\bData Enrichment\b/gi, match: "Data Enrichment" },
+  { re: /\bBridge\b/g, match: "Bridge (Cầu nối" },
+  { re: /\bMosquitto\b/g, match: "Eclipse Mosquitto" },
+  { re: /\bMQTT\b/g, match: "MQTT" },
+  { re: /\bTelemetry\b/gi, match: "Telemetry" },
+  { re: /\bBroker\b/g, match: "Broker" },
+  { re: /\bPub\/Sub\b/g, match: "Pub/Sub" },
+  { re: /\bHealthcheck\b|\bVolume\b/g, match: "Docker Volume" },
+  { re: /\bProducer\b|\bConsumer\b/g, match: "Producer & Consumer" },
+];
+
+let tipTimer = null;
+function findGlossaryIdx(key) {
+  const k = key.toLowerCase();
+  return GLOSSARY.findIndex(g => g.term.toLowerCase().includes(k) || g.full.toLowerCase().includes(k));
+}
+
+function showTooltip(el, idx) {
+  if (tipTimer) { clearTimeout(tipTimer); tipTimer = null; }
+  const item = GLOSSARY[idx];
+  if (!item) return;
+  const tt = document.getElementById("termTooltip");
+  document.getElementById("ttTitle").textContent = item.term;
+  document.getElementById("ttFull").textContent = item.full;
+  document.getElementById("ttSimple").textContent = item.simple;
+  document.getElementById("ttDeep").textContent = item.deep;
+  document.getElementById("ttCode").textContent = item.code;
+
+  tt.style.display = "block";
+  tt.style.left = "-9999px"; tt.style.top = "-9999px";
+  const r = el.getBoundingClientRect();
+  const tr = tt.getBoundingClientRect();
+  const pad = 10;
+  let left = Math.max(pad, Math.min(r.left + r.width / 2 - tr.width / 2, window.innerWidth - tr.width - pad));
+  let top = r.bottom + 8;
+  if (top + tr.height > window.innerHeight - pad && r.top - tr.height - 8 >= pad) top = r.top - tr.height - 8;
+  tt.style.left = `${Math.round(left)}px`;
+  tt.style.top = `${Math.round(top)}px`;
+}
+
+function hideTooltip(now) {
+  const tt = document.getElementById("termTooltip");
+  if (now) { if (tipTimer) { clearTimeout(tipTimer); tipTimer = null; } tt.style.display = "none"; return; }
+  tipTimer = setTimeout(() => { tt.style.display = "none"; }, 160);
+}
+
+function openTermModal(idx) {
+  const item = GLOSSARY[idx];
+  if (!item) return;
+  document.getElementById("tmTitle").textContent = item.term;
+  document.getElementById("tmFull").textContent = item.full;
+  document.getElementById("tmSimple").textContent = item.simple;
+  document.getElementById("tmDeep").textContent = item.deep;
+  document.getElementById("tmCode").textContent = item.code;
+  openModal("termModal");
+}
+
+function highlightTerms(root) {
+  if (!root || activeChapter === "glossary") return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+  const nodes = [];
+  let n;
+  while ((n = walker.nextNode())) {
+    if (!n.nodeValue || !n.nodeValue.trim()) continue;
+    const p = n.parentElement;
+    if (!p || p.closest("button, a, input, h1, h2, h3, th, pre, code, svg, script, style, .term-chip, #glossaryGrid, #labLogBox")) continue;
+    nodes.push(n);
+  }
+  const combined = new RegExp(TERM_RULES.map(r => `(${r.re.source})`).join("|"), "gi");
+  for (const tn of nodes) {
+    const text = tn.nodeValue;
+    combined.lastIndex = 0;
+    if (!combined.test(text)) continue;
+    combined.lastIndex = 0;
+    const frag = document.createDocumentFragment();
+    let last = 0, m;
+    while ((m = combined.exec(text)) !== null) {
+      if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+      const txt = m[0];
+      let idx = -1;
+      for (const rule of TERM_RULES) {
+        if (new RegExp(`^(?:${rule.re.source})$`, "i").test(txt)) { idx = findGlossaryIdx(rule.match); break; }
+      }
+      if (idx >= 0) {
+        const sp = document.createElement("span");
+        sp.className = "term-chip";
+        sp.textContent = txt;
+        const c = idx;
+        sp.addEventListener("mouseenter", () => showTooltip(sp, c));
+        sp.addEventListener("mouseleave", () => hideTooltip(false));
+        sp.onclick = (e) => { e.stopPropagation(); openTermModal(c); };
+        frag.appendChild(sp);
+      } else {
+        frag.appendChild(document.createTextNode(txt));
+      }
+      last = combined.lastIndex;
+    }
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    tn.parentNode.replaceChild(frag, tn);
+  }
+}
+
+function openSpotlight() {
+  openModal("spotlightModal");
+  const inp = document.getElementById("spotInput");
+  inp.value = "";
+  renderSpotlightResults();
+  setTimeout(() => inp.focus(), 40);
+}
+function renderSpotlightResults() {
+  const q = document.getElementById("spotInput").value.trim().toLowerCase();
+  const list = GLOSSARY.filter(g => !q || g.term.toLowerCase().includes(q) || g.full.toLowerCase().includes(q) || g.simple.toLowerCase().includes(q)).slice(0, 12);
+  document.getElementById("spotList").innerHTML = list.map(g => {
+    const idx = GLOSSARY.indexOf(g);
+    return `
+      <button class="panel" style="text-align:left;cursor:pointer;width:100%;" onclick="closeModal('spotlightModal');openTermModal(${idx});">
+        <div class="row"><b>${esc(g.term)}</b><span class="mono muted" style="font-size:11px;">${esc(g.full)}</span></div>
+        <div class="muted" style="font-size:12.5px;margin-top:4px;">${esc(g.simple)}</div>
+      </button>`;
+  }).join("") || `<div class="muted">Không tìm thấy thuật ngữ nào.</div>`;
+}
+
+// =========================================================================
+// 11. MAIN RENDER & BOOTSTRAP
+// =========================================================================
+function renderChapter() {
+  hideTooltip(true);
+  const host = document.getElementById("appHost");
+  if (activeChapter === "flow") host.innerHTML = renderChapterFlow();
+  else if (activeChapter === "lab") { host.innerHTML = renderChapterLab(); renderLabLiveOnly(); }
+  else if (activeChapter === "theory") host.innerHTML = renderChapterTheory();
+  else if (activeChapter === "glossary") host.innerHTML = renderChapterGlossary();
+  else host.innerHTML = renderChapterDefense();
+  highlightTerms(host);
+}
+
+// Tooltip hover persistence + shortcuts
+const ttEl = document.getElementById("termTooltip");
+ttEl.addEventListener("mouseenter", () => { if (tipTimer) { clearTimeout(tipTimer); tipTimer = null; } });
+ttEl.addEventListener("mouseleave", () => hideTooltip(false));
+window.addEventListener("scroll", () => hideTooltip(true), { passive: true });
+window.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openSpotlight(); }
+  if (e.key === "Escape") { closeModal("termModal"); closeModal("spotlightModal"); closeModal("storageModal"); }
+});
+
+// Support deep-link ?tab=lab or /learn opening theory/flow cleanly
+if (window.location.pathname.includes("learn")) activeChapter = "flow";
+else if (window.location.protocol !== "file:") activeChapter = "lab";
+
+renderSidebar();
+renderChapter();
+initBackendConnection();
+</script>
+</body>
+</html>

@@ -1,0 +1,2463 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mô phỏng trực quan Luồng IoT MQTT + HAProxy + Apache Kafka (2 VM Azure)</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --bg-elev: #111827;
+      --card: #162033;
+      --card-2: #1c2841;
+      --border: #2a3a58;
+      --border-soft: #1f2e4a;
+      --text: #e6edf7;
+      --muted: #93a4c3;
+      --primary: #38bdf8;
+      --primary-bg: rgba(56, 189, 248, 0.14);
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.14);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.15);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.15);
+      --purple: #a855f7;
+      --purple-bg: rgba(168, 85, 247, 0.16);
+      --cyan: #06b6d4;
+      --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+      --mono: "Cascadia Code", "Fira Code", Consolas, ui-monospace, monospace;
+      --sans: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    }
+    html[data-theme="light"] {
+      --bg: #f1f5f9;
+      --bg-elev: #ffffff;
+      --card: #ffffff;
+      --card-2: #f8fafc;
+      --border: #cbd5e1;
+      --border-soft: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --primary: #0284c7;
+      --primary-bg: rgba(2, 132, 199, 0.11);
+      --green: #16a34a;
+      --green-bg: rgba(22, 163, 74, 0.12);
+      --amber: #d97706;
+      --amber-bg: rgba(217, 119, 6, 0.12);
+      --red: #dc2626;
+      --red-bg: rgba(220, 38, 38, 0.12);
+      --purple: #9333ea;
+      --purple-bg: rgba(147, 51, 234, 0.12);
+      --cyan: #0891b2;
+      --shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13.5px;
+      line-height: 1.48;
+      min-height: 100vh;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
+      padding: 10px 16px;
+      background: var(--bg-elev);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #0284c7, #22c55e);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+    .brand h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand p {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .top-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Buttons */
+    button, select {
+      font-family: inherit;
+      font-size: 12.5px;
+      color: var(--text);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 10px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    button:hover { border-color: var(--primary); background: var(--card-2); }
+    button.btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+    button.btn-primary:hover { filter: brightness(1.08); }
+    button.btn-danger { background: var(--red-bg); border-color: var(--red); color: var(--red); font-weight: 600; }
+    button.btn-warn { background: var(--amber-bg); border-color: var(--amber); color: var(--amber); font-weight: 600; }
+    button.btn-ok { background: var(--green-bg); border-color: var(--green); color: var(--green); font-weight: 600; }
+    button.btn-purple { background: var(--purple-bg); border-color: var(--purple); color: var(--purple); font-weight: 600; }
+    button.active-toggle { box-shadow: 0 0 0 2px var(--primary); border-color: var(--primary); }
+
+    /* Main Grid */
+    .layout {
+      display: grid;
+      grid-template-columns: 295px 1fr;
+      gap: 12px;
+      padding: 12px;
+      max-width: 1740px;
+      margin: 0 auto;
+    }
+    @media (max-width: 1080px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    /* Sidebar Scenarios */
+    .sidebar {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      height: fit-content;
+      max-height: calc(100vh - 82px);
+      overflow-y: auto;
+    }
+    @media (max-width: 1080px) {
+      .sidebar { max-height: none; }
+    }
+    .side-title {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      font-weight: 700;
+      padding: 4px 6px 2px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .cat-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      padding: 6px 6px 2px;
+      border-top: 1px solid var(--border-soft);
+      margin-top: 2px;
+    }
+    .cat-label:first-of-type { border-top: none; margin-top: 0; }
+    .uc-btn {
+      width: 100%;
+      text-align: left;
+      padding: 8px 9px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+    }
+    .uc-btn:hover { background: var(--card-2); border-color: var(--border); }
+    .uc-btn.active {
+      background: var(--primary-bg);
+      border-color: var(--primary);
+    }
+    .uc-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      font-weight: 600;
+      font-size: 12.5px;
+    }
+    .uc-tag {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      color: var(--primary);
+      flex-shrink: 0;
+    }
+    .uc-btn.active .uc-tag { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .uc-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.3;
+    }
+
+    /* Main Column */
+    .main-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    /* KPI Strip */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 8px;
+    }
+    @media (max-width: 1280px) { .kpi-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    @media (max-width: 640px) { .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .kpi-label { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kpi-val { font-family: var(--mono); font-size: 18px; font-weight: 700; margin-top: 2px; }
+    .c-primary { color: var(--primary); }
+    .c-green { color: var(--green); }
+    .c-amber { color: var(--amber); }
+    .c-red { color: var(--red); }
+    .c-purple { color: var(--purple); }
+
+    /* Stage Card */
+    .stage-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .stage-header {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--card-2);
+    }
+    .stage-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 13.5px;
+    }
+    .status-pill {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+    .pill-ok { background: var(--green-bg); color: var(--green); border-color: var(--green); }
+    .pill-warn { background: var(--amber-bg); color: var(--amber); border-color: var(--amber); }
+    .pill-err { background: var(--red-bg); color: var(--red); border-color: var(--red); }
+    .pill-purple { background: var(--purple-bg); color: var(--purple); border-color: var(--purple); }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 4px; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      overflow-x: auto;
+      background: var(--bg);
+    }
+    #simCanvas {
+      display: block;
+      width: 100%;
+      min-width: 880px;
+      height: 430px;
+      cursor: pointer;
+    }
+
+    /* Banner callout on stage */
+    .stage-banner {
+      padding: 8px 12px;
+      border-top: 1px solid var(--border);
+      background: var(--card-2);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .banner-msg {
+      font-size: 12.5px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .chaos-bar {
+      padding: 9px 12px;
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      background: var(--card);
+    }
+    .chaos-bar-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-right: 4px;
+    }
+
+    /* Bottom 3-column insight panels */
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr 0.95fr;
+      gap: 12px;
+    }
+    @media (max-width: 1240px) {
+      .bottom-grid { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-width: 0;
+    }
+    .panel-head {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--card-2);
+      font-weight: 700;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .panel-body {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      flex: 1;
+    }
+    .explain-block {
+      background: var(--card-2);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .explain-block h4 {
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--primary);
+      margin-bottom: 4px;
+    }
+    .explain-block p, .explain-block li {
+      font-size: 12.5px;
+      color: var(--text);
+    }
+    .explain-block ul { padding-left: 16px; display: flex; flex-direction: column; gap: 3px; }
+    .azure-evidence {
+      background: var(--green-bg);
+      border: 1px solid var(--green);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+    .qa-box {
+      background: var(--amber-bg);
+      border: 1px solid var(--amber);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+
+    /* Mini Charts & Partition Viewer */
+    #chartCanvas {
+      width: 100%;
+      height: 155px;
+      display: block;
+      border-radius: 7px;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+    }
+    .partition-box {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .part-col {
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      border-radius: 7px;
+      padding: 6px;
+    }
+    .part-title {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    .part-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      min-height: 44px;
+      align-content: flex-start;
+    }
+    .chip {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 1px 4px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+    }
+    .chip.ooo { background: var(--red-bg); border-color: var(--red); color: var(--red); font-weight: 700; }
+    .chip.buf { background: var(--amber-bg); border-color: var(--amber); color: var(--amber); }
+
+    /* Log Console */
+    .log-list {
+      font-family: var(--mono);
+      font-size: 11.2px;
+      background: var(--bg);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 8px;
+      height: 315px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .log-row {
+      display: flex;
+      gap: 6px;
+      line-height: 1.35;
+      border-bottom: 1px dashed var(--border-soft);
+      padding-bottom: 3px;
+    }
+    .log-ts { color: var(--muted); flex-shrink: 0; }
+    .log-tag { font-weight: 700; flex-shrink: 0; }
+    .t-ok { color: var(--green); }
+    .t-info { color: var(--primary); }
+    .t-warn { color: var(--amber); }
+    .t-err { color: var(--red); }
+    .t-dlq { color: var(--purple); }
+
+    /* Mode Switch Row */
+    .uc-extra-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .hint-tip {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">IoT</div>
+      <div>
+        <h1>Mô phỏng Luồng dữ liệu IoT: MQTT + HAProxy + Apache Kafka (2 VM Azure)</h1>
+        <p>Đề tài 34 — Giám sát kho lạnh dược phẩm GDP (2.0–8.0°C) • Đầy đủ 12 tình huống thực tế &amp; cơ chế chịu lỗi</p>
+      </div>
+    </div>
+    <div class="top-controls">
+      <button id="btnPlayPause" class="btn-primary">⏸ Tạm dừng</button>
+      <select id="selSpeed" title="Tốc độ mô phỏng">
+        <option value="0.5">Tốc độ 0.5x (Chậm để giảng)</option>
+        <option value="1" selected>Tốc độ 1.0x (Chuẩn)</option>
+        <option value="1.8">Tốc độ 1.8x (Nhanh)</option>
+      </select>
+      <button id="btnReset" title="Đặt lại toàn bộ trạng thái khỏe mạnh">🔄 Reset kịch bản</button>
+      <button id="btnTheme" title="Đổi giao diện Sáng / Tối">☀️ Nền Sáng</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- Left Sidebar: 12 Use Cases -->
+    <aside class="sidebar">
+      <div class="side-title">
+        <span>12 Kịch bản thực tế</span>
+        <span style="font-family:var(--mono);color:var(--primary)">Bấm để chạy</span>
+      </div>
+      <div id="ucList"></div>
+    </aside>
+
+    <!-- Main Right Area -->
+    <main class="main-col">
+      <!-- KPI Counters -->
+      <section class="kpi-strip">
+        <div class="kpi"><div class="kpi-label">Cảm biến đã đo</div><div class="kpi-val c-primary" id="kpiMeasured">0</div></div>
+        <div class="kpi"><div class="kpi-label">Đang đệm (Sensor/MQTT)</div><div class="kpi-val c-amber" id="kpiBuffered">0</div></div>
+        <div class="kpi"><div class="kpi-label">Đã ghi Kafka (RF=3)</div><div class="kpi-val c-green" id="kpiKafka">0</div></div>
+        <div class="kpi"><div class="kpi-label">Consumer Lag hiện tại</div><div class="kpi-val c-amber" id="kpiLag">0</div></div>
+        <div class="kpi"><div class="kpi-label">Đã cách ly DLQ</div><div class="kpi-val c-purple" id="kpiDlq">0</div></div>
+        <div class="kpi"><div class="kpi-label">Tin thất lạc (Loss)</div><div class="kpi-val c-red" id="kpiLoss">0</div></div>
+        <div class="kpi"><div class="kpi-label">Lệch thứ tự (OOO)</div><div class="kpi-val c-red" id="kpiOoo">0</div></div>
+      </section>
+
+      <!-- Live Pipeline Canvas -->
+      <section class="stage-card">
+        <div class="stage-header">
+          <div class="stage-title">
+            <span id="stageTitle">UC-01: Luồng chuẩn 2 chi nhánh (HCM &amp; HN)</span>
+            <span id="stageHealthPill" class="status-pill pill-ok">Hệ thống khỏe mạnh • 0 mất tin</span>
+          </div>
+          <div class="legend">
+            <span><i class="dot" style="background:#22c55e"></i>Nhiệt độ GDP (2–8°C)</span>
+            <span><i class="dot" style="background:#f59e0b"></i>Buffer xả bù / Cảnh báo sớm</span>
+            <span><i class="dot" style="background:#ef4444"></i>Vi phạm GDP / LWT OFFLINE</span>
+            <span><i class="dot" style="background:#a855f7"></i>Poison Pill → DLQ</span>
+            <span><i class="dot" style="background:#38bdf8"></i>Replica / Replay</span>
+          </div>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="simCanvas" width="1140" height="430"></canvas>
+        </div>
+
+        <div class="stage-banner">
+          <div class="banner-msg" id="liveActionBanner">
+            💡 <strong>Mẹo:</strong> Bạn có thể bấm chọn kịch bản ở cột trái, HOẶC <strong>bấm trực tiếp lên từng máy/dây mạng trên sơ đồ</strong> để tự cắt mạng / bắn sập thử!
+          </div>
+          <div class="uc-extra-controls" id="ucExtraControls"></div>
+        </div>
+
+        <!-- Sandbox Fault-Injection Bar -->
+        <div class="chaos-bar">
+          <span class="chaos-bar-label">Thao tác sự cố nhanh (Sandbox):</span>
+          <button id="actWifi">📡 Cắt Wi-Fi Sensor 1</button>
+          <button id="actKillSensor">💀 Cúp điện Sensor 1 (LWT)</button>
+          <button id="actKillMqtt">🔥 Sập Mosquitto HCM</button>
+          <button id="actCutWan">✂️ Cắt WAN / Tắt Bridge</button>
+          <button id="actBurst">🌊 Bão 36 tin Burst</button>
+          <button id="actKillK2">💥 Kill Kafka-2</button>
+          <button id="actKillK3">☠️ Kill thêm Kafka-3</button>
+          <button id="actKillAlert2">🔌 Tắt Alert-2</button>
+          <button id="actPoison">🧪 Bắn gói rác DLQ</button>
+          <button id="actLeak">❄️ Rò khí lạnh Tủ 2</button>
+          <button id="actToggleKey">🔑 Key: BẬT</button>
+          <button id="actReplay">⏪ Replay Offset 0</button>
+        </div>
+      </section>
+
+      <!-- Bottom Insight Grid -->
+      <section class="bottom-grid">
+        <!-- Explanation & Defense Answer -->
+        <article class="panel">
+          <div class="panel-head">
+            <span>📘 Giải thích chi tiết kịch bản đang xem</span>
+            <span id="ucBadgeRight" style="font-family:var(--mono);font-size:11.5px;color:var(--primary)">UC-01</span>
+          </div>
+          <div class="panel-body" id="explainPanel"></div>
+        </article>
+
+        <!-- Live Cold-Chain Chart + Partition Order Viewer -->
+        <article class="panel">
+          <div class="panel-head">
+            <span>📈 Biểu đồ Tủ lạnh HCM-02 (Z-Score) &amp; 3 Partition Kafka</span>
+            <span id="mathReadout" style="font-family:var(--mono);font-size:11.5px;color:var(--green)">4.5°C | Z=0.00</span>
+          </div>
+          <div class="panel-body">
+            <canvas id="chartCanvas" width="420" height="155"></canvas>
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--muted)">
+              <span>Phân bố thứ tự <code style="font-family:var(--mono)">seq</code> trong 3 Partition:</span>
+              <span id="keyStatusText" style="font-weight:700;color:var(--green)">Partition Key = device_id (Đúng thứ tự)</span>
+            </div>
+            <div class="partition-box">
+              <div class="part-col">
+                <div class="part-title"><span>Partition P0</span><span id="p0Owner" style="color:var(--primary)">Alert-2</span></div>
+                <div class="part-chips" id="p0Chips"></div>
+              </div>
+              <div class="part-col">
+                <div class="part-title"><span>Partition P1</span><span id="p1Owner" style="color:var(--primary)">Alert-2</span></div>
+                <div class="part-chips" id="p1Chips"></div>
+              </div>
+              <div class="part-col">
+                <div class="part-title"><span>Partition P2</span><span id="p2Owner" style="color:var(--green)">Alert-1</span></div>
+                <div class="part-chips" id="p2Chips"></div>
+              </div>
+            </div>
+            <div class="explain-block" style="padding:7px 9px">
+              <div style="display:flex;justify-content:space-between;font-size:11.5px">
+                <span><strong>Local Sensor Buffer (Store-and-Forward):</strong> <span id="bufModeLbl" style="color:var(--green)">BẬT (QoS 1)</span></span>
+                <span><strong>Quorum Kafka:</strong> <span id="quorumLbl" style="color:var(--green)">3/3 sống (ISR OK)</span></span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Live Event Log -->
+        <article class="panel">
+          <div class="panel-head">
+            <span>🖥 Nhật ký hệ thống (Live Event Stream)</span>
+            <button id="btnClearLog" style="padding:3px 7px;font-size:11px">Xóa log</button>
+          </div>
+          <div class="panel-body">
+            <div class="log-list" id="logList"></div>
+            <div class="hint-tip">Mọi số liệu đo trong khung giải thích đều lấy trực tiếp từ log thực nghiệm trên 2 VM Azure (<code style="font-family:var(--mono)">74.176.209.42</code> &amp; <code style="font-family:var(--mono)">40.81.201.84</code>).</div>
+          </div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      // =====================================================================
+      // 1. CATALOG OF ALL 12 REAL-WORLD USE CASES (VIETNAMESE, EVIDENCE-LOCKED)
+      // =====================================================================
+      const USE_CASES = [
+        {
+          id: "uc01",
+          code: "UC-01",
+          cat: "Cơ bản & Thứ tự dữ liệu",
+          title: "Luồng chuẩn 2 chi nhánh (HCM & HN)",
+          short: "Hoạt động bình thường từ cảm biến → HAProxy → Mosquitto → Bridge → 3 Kafka → Consumer.",
+          situation: "3 tủ vaccine tại kho TP.HCM và Hà Nội đo nhiệt độ định kỳ (chuẩn GDP 2.0–8.0°C) và đẩy về cụm Cloud Azure.",
+          steps: [
+            "Cảm biến gửi bản tin MQTT QoS 1 vào cổng cân bằng tải HAProxy (:1880) trên VM-1 (74.176.209.42).",
+            "HAProxy dùng thuật toán leastconn chia đều kết nối sang 2 MQTT Broker: Mosquitto-HCM (:1883) và Mosquitto-HN (:1884).",
+            "bridge.py trên VM-2 (40.81.201.84) đăng ký nhận tin từ cả 2 Mosquitto, kiểm tra dữ liệu, gắn Partition Key = device_id và ghi acks=all vào cụm 3 Kafka (RF=3).",
+            "Hai nhóm Consumer (Alert & Storage) đọc song song, độc lập nhau từ Kafka."
+          ],
+          handling: "Tách 2 VM giúp VM-2 đóng kín hoàn toàn cổng Kafka 9092–9094 khỏi Internet trên tường lửa Azure NSG, giảm bề mặt tấn công.",
+          evidence: "Đo thật 2 VM Azure (EXP-2): Chặng MQTT chỉ 0.664 ms; toàn luồng End-to-End trung bình 8.252 ms (P95 = 11.311 ms), độ tin cậy 100/100.",
+          qa: "Thầy hỏi: 'Sao không cho cảm biến đẩy thẳng vào Kafka?' → Trả lời: Cảm biến IoT yếu, mạng chập chờn nên cần MQTT siêu nhẹ + Keep-Alive/LWT ở biên; Kafka mạnh về lưu bền bỉ, chịu tải và phân phối ở trung tâm."
+        },
+        {
+          id: "uc02",
+          code: "UC-02",
+          cat: "Sự cố Mạng & Cảm biến",
+          title: "Sensor rớt mạng — Có đo tiếp không?",
+          short: "Cắt Wi-Fi/4G cảm biến: cảm biến vẫn đo tiếp lưu Local Buffer, có mạng xả bù sạch sẽ!",
+          situation: "Tủ vaccine HCM-01 đột ngột bị rớt Wi-Fi / 4G cục bộ (nhưng vẫn còn điện!). Đây là lỗi hay gặp nhất ở kho lạnh tầng hầm.",
+          steps: [
+            "Cảm biến KHÔNG ngừng đo! Vi điều khiển/Gateway vẫn tiếp tục lấy mẫu nhiệt độ định kỳ kèm đúng timestamp lúc đo (ts) và cất vào Bộ đệm cục bộ (Local Ring Buffer / Flash).",
+            "Hết thời gian im lặng (1.5 × KeepAlive = 15s), Mosquitto phát hiện mất kết nối và bắn tin LWT 'OFFLINE' để báo kho đang mất mạng.",
+            "Khi Wi-Fi có lại: cảm biến tự reconnect, gửi trạng thái 'ONLINE' và XẢ ĐỒNG LOẠT (Flush Backlog) toàn bộ các gói đã tích trữ trong bộ đệm theo đúng thứ tự seq cũ → mới qua MQTT QoS 1.",
+            "Thử bấm nút so sánh 'Tắt Local Buffer (QoS 0)': bạn sẽ thấy toàn bộ mẫu đo lúc mất mạng bị mất trắng (Loss tăng ngay)!"
+          ],
+          handling: "Kết hợp Local Store-and-Forward Buffer (ở thiết bị) + MQTT QoS 1 + Kafka Idempotence giúp vừa không mất dữ liệu lịch sử lúc rớt mạng, vừa tránh ghi trùng khi gửi lại.",
+          evidence: "Lưu ý trung thực khi bảo vệ: Trong bản demo Python, paho-mqtt đệm tạm trong RAM khi reconnect + Mosquitto Persistent Session bù 20/20 tin (EXP-7A). Triển khai thực tế phần cứng gắn thêm SQLite/Flash Ring Buffer chịu được cả mất điện lẫn rớt mạng dài giờ.",
+          qa: "Thầy hỏi: 'Rớt mạng lâu đầy bộ nhớ cảm biến thì sao?' → Trả lời: Dùng Ring Buffer (hàng đợi vòng) lưu flash, ưu tiên giữ bản tin cảnh báo/mẫu mới nhất hoặc nén trung bình theo phút, đồng thời đánh cờ đồng bộ (synced=false)."
+        },
+        {
+          id: "uc03",
+          code: "UC-03",
+          cat: "Sự cố Mạng & Cảm biến",
+          title: "Cảm biến chết đột ngột (Cúp điện / kill -9)",
+          short: "Thiết bị đột tử không kịp đóng kết nối → Mosquitto lập tức phát 'Di chúc' LWT OFFLINE.",
+          situation: "Tủ lạnh bị mất nguồn điện, cháy mạch hoặc tiến trình sensor bị ép tắt đột ngột (SIGKILL / kill -9), khác với UC-02 ở chỗ cảm biến NGỪNG ĐO HOÀN TOÀN.",
+          steps: [
+            "Ngay lúc khởi động kết nối, cảm biến đã đăng ký sẵn với Mosquitto 1 bản tin Di chúc — LWT (Last Will and Testament) ở topic iot/sensors/<id>/status với cờ retain=True.",
+            "Khi tiến trình bị kill -9 (cúp điện), thiết bị không kịp gửi gói DISCONNECT đàng hoàng.",
+            "Mosquitto lập tức phát hiện đứt TCP (hoặc chờ quá 1.5×KeepAlive nếu rớt im lặng) và thay mặt cảm biến phát tin OFFLINE sang Bridge → Kafka topic iot.device.status.",
+            "Consumer Alert nhận ngay tín hiệu và bật cảnh báo đỏ 'THIẾT BỊ MẤT KẾT NỐI ĐỘT NGỘT' cho kỹ sư kiểm tra nguồn điện tủ thuốc."
+          ],
+          handling: "LWT là lợi thế đặc trưng của MQTT mà Kafka thuần không có, giúp phát hiện thiết bị chết trong vài mili-giây đến tối đa 15 giây.",
+          evidence: "Đo thật trên Azure (EXP-4): Khi chạy kill -9 sensor, hệ thống nhận LWT OFFLINE = True trong 0.003 giây (TCP RST); trường hợp đứt dây mạng im lặng kích hoạt sau tối đa 1.5 × 10s = 15.0 giây.",
+          qa: "Thầy hỏi: 'Nếu người dùng tắt máy đàng hoàng (Ctrl+C) thì LWT có nổ không?' → Trả lời: Không! Khi ngắt có chủ đích (gửi MQTT DISCONNECT), Broker hủy LWT và cảm biến tự gửi trạng thái OFFLINE_GRACEFUL để phân biệt bảo trì với sự cố."
+        },
+        {
+          id: "uc04",
+          code: "UC-04",
+          cat: "Chịu tải & Chịu lỗi HA",
+          title: "Sập 1 MQTT Broker (HAProxy Failover)",
+          short: "Container mosquitto-hcm chết → HAProxy phát hiện sau 4s và chuyển 100% lưu lượng sang HN.",
+          situation: "Broker Mosquitto tại chi nhánh TP.HCM (:1883) gặp sự cố quá tải hoặc container bị dừng đột ngột.",
+          steps: [
+            "HAProxy trên VM-1 kiểm tra sức khỏe (tcp-check) mỗi 2 giây (inter 2s fall 2 rise 2).",
+            "Sau 2 lần kiểm tra thất bại liên tiếp (~4 giây), HAProxy đánh dấu mosquitto-hcm là DOWN (đỏ) trên HAProxy Stats (:8404/stats).",
+            "Mọi kết nối cảm biến mới đi qua cổng :1880 lập tức được HAProxy tự động điều hướng 100% sang mosquitto-hn (:1884) còn sống.",
+            "Khi mosquitto-hcm hồi phục (2 lần check OK), HAProxy tự động chia tải cân bằng 50/50 trở lại."
+          ],
+          handling: "Xóa bỏ điểm nghẽn đơn (Single Point of Failure) ngay từ tầng tiếp nhận biên (Edge Tier), không cần sửa địa chỉ IP hay cấu hình lại từng cảm biến.",
+          evidence: "Đo thật trên 2 VM Azure (EXP-7C): HAProxy chia tải chuẩn xác 50/50 giữa 2 broker (HCM = 35 tin, HN = 35 tin, tổng 70/70, 0 tin thất lạc).",
+          qa: "Thầy hỏi: 'HAProxy dùng thuật toán chia tải gì?' → Trả lời: Thuật toán leastconn (ưu tiên broker có ít kết nối TCP đang giữ nhất) vì MQTT là kết nối giữ lâu dài (long-lived TCP), tốt hơn Round-Robin."
+        },
+        {
+          id: "uc05",
+          code: "UC-05",
+          cat: "Sự cố Mạng & Cảm biến",
+          title: "Đứt mạng WAN 2 VM / Sập Bridge",
+          short: "VM-1 mất đường truyền sang VM-2 → Mosquitto giữ hộ tin QoS 1 (Persistent Session), nối lại bù đủ!",
+          situation: "Đứt kết nối mạng WAN giữa Edge (VM-1) và Cloud Core (VM-2), hoặc tiến trình bridge.py trên VM-2 bị tắt để nâng cấp code.",
+          steps: [
+            "Cảm biến ngoài hiện trường vẫn đo và gửi tin vào Mosquitto (VM-1) bình thường — hoàn toàn không bị ảnh hưởng.",
+            "Vì bridge.py đã đăng ký phiên bền vững (Persistent Session: clean_session=False, QoS 1), Mosquitto KHÔNG xóa tin mà xếp toàn bộ vào hàng đợi lưu trữ hộ cho Bridge.",
+            "Khi nối lại mạng WAN hoặc bật lại bridge.py, Mosquitto lập tức xả bù toàn bộ các gói tin tồn đọng vào Kafka.",
+            "Cơ chế Producer Idempotence (enable.idempotence=True) của Kafka đảm bảo không bị ghi trùng dữ liệu khi xả bù."
+          ],
+          handling: "Tách rời hoàn toàn tầng thu thập biên và tầng xử lý trung tâm (Decoupling): bảo trì/khởi động lại tầng Core không làm mất 1 giây dữ liệu nào từ hiện trường.",
+          evidence: "Đo thật trên 2 VM Azure (EXP-7A): Khi dừng Bridge và bắn 20 tin trong lúc Bridge sập, vừa bật lại Bridge đã nhận bù 20/20 tin trong 53.13 ms, tổng 30/30, 0 tin thất lạc.",
+          qa: "Thầy hỏi: 'Nếu clean_session=True thì sao?' → Trả lời: Nếu để True thì Mosquitto sẽ xóa phiên ngay khi Bridge ngắt, toàn bộ 20 tin gửi lúc đứt mạng sẽ mất vĩnh viễn!"
+        },
+        {
+          id: "uc06",
+          code: "UC-06",
+          cat: "Chịu tải & Chịu lỗi HA",
+          title: "Bão tin nhắn / Lỗi spam quá nhiều tin (Burst & Lag)",
+          short: "Cảm biến lỗi gửi dồn dập (hoặc 10 tủ xả backlog cùng lúc) → Kafka gánh đệm (Lag) rồi xả sạch!",
+          situation: "Firmware bị kẹt vòng lặp bắn tin liên tục, hoặc 10 kho cùng có mạng trở lại xả 1,000 tin dồn dập trong ~1.5 giây, trong khi dịch vụ Consumer phía sau xử lý chậm (vd ghi database tốn thời gian).",
+          steps: [
+            "Nếu nối trực tiếp vào Database/Web API truyền thống, cơn bão này sẽ làm quá tải RAM/CPU và sập dịch vụ (OOM / Timeout 503).",
+            "Với Apache Kafka: Kafka ghi tuần tự (Sequential Disk I/O) cực nhanh, nuốt trọn toàn bộ 1,000 tin vào ổ đĩa làm bộ đệm giảm xóc (Shock Absorber).",
+            "Chỉ số Consumer Lag (số tin nằm chờ trong Kafka) tăng vọt lên đỉnh (800 tin), trong khi Consumer vẫn bình tĩnh xử lý đúng nhịp năng lực của nó.",
+            "Hết cơn bão, Consumer tự động 'ăn' đuổi kịp đến khi Lag trở về 0, không rơi rớt một bản tin nào."
+          ],
+          handling: "Áp dụng cơ chế Pull-based Backpressure (Consumer chủ động kéo vừa sức) thay vì Push ép chết dịch vụ hạ nguồn.",
+          evidence: "Đo thật trên 2 VM Azure (EXP-6): 10 cảm biến đẩy 1,000 tin qua 2 MQTT broker trong 1,539.29 ms (649.7 msg/s); Consumer chậm 2 ms/tin tạo đỉnh Lag = 800 rồi xả sạch về 0 trong 2.282 giây (1,000/1,000, mất = 0).",
+          qa: "Thầy hỏi: 'Lag cứ tăng mãi không giảm thì hệ thống xử lý sao?' → Trả lời: Theo dõi Lag qua Kafka UI/Prometheus; nếu Lag vượt ngưỡng kéo dài thì scale thêm số instance Consumer trong cùng Group (tối đa bằng số Partition)."
+        },
+        {
+          id: "uc07",
+          code: "UC-07",
+          cat: "Chịu tải & Chịu lỗi HA",
+          title: "Chết máy chủ Kafka (Kill 1 node vs Kill 2 node!)",
+          short: "Bắn chết Kafka-2: cụm 3 node vẫn ghi 0 mất tin (RF=3, min.ISR=2). Thử kill thêm Kafka-3 để xem bảo vệ toàn vẹn!",
+          situation: "Đang truyền dữ liệu thật thì container/máy chủ iot-kafka-2 đột ngột sập (docker kill). Thậm chí giả lập tình huống cực đoan chết cùng lúc 2/3 broker!",
+          steps: [
+            "Trường hợp 1 (Chết 1 node — Kill Kafka-2): Cụm KRaft vẫn đủ Quorum (2/3 node sống) → tự bầu Partition Leader mới. Vì RF=3 và min.ISR=2 vẫn thỏa mãn, Bridge ghi acks=all thành công 100%, 0 tin mất!",
+            "Khi Kafka-2 khởi động lại, nó tự động đồng bộ lại (Catch-up Replication) các bản ghi bị thiếu và trở lại tập ISR.",
+            "Trường hợp 2 (Cực đoan — bấm 'Kill thêm Kafka-3', chỉ còn 1/3 node): Vi phạm ngưỡng an toàn min.ISR=2! Kafka CHỦ ĐỘNG TỪ CHỐI GHI (NotEnoughReplicas) chứ không ghi liều vào 1 node đơn lẻ dễ gây mất dữ liệu.",
+            "Bridge giữ tin & thử lại (retries) cho đến khi có ít nhất 2/3 broker sống lại."
+          ],
+          handling: "Đây là thiết kế High Availability chuẩn doanh nghiệp (RF=3, min.ISR=2, acks=all): ưu tiên tuyệt đối không mất dữ liệu dược phẩm (Consistency/Durability).",
+          evidence: "Đo thật trên VM-2 (EXP-7B): Bắn sudo docker kill iot-kafka-2 giữa lúc đang ghi → Ghi thành công 40/40 (0 mất tin), thời gian chuyển mạch bầu Leader MaxWrite = 10.02s (Lần 2: 8.71s).",
+          qa: "Thầy hỏi: 'Tại sao cần 3 broker chứ không phải 2?' → Trả lời: Vì cơ chế đồng thuận KRaft/Raft cần đa số quá bán (Quorum = ⌊N/2⌋ + 1). Với 2 node thì chết 1 là mất đa số; cần tối thiểu 3 node mới chịu lỗi được 1 node!"
+        },
+        {
+          id: "uc08",
+          code: "UC-08",
+          cat: "Chịu tải & Chịu lỗi HA",
+          title: "Chết 1 Consumer — Tự động Rebalance",
+          short: "Tắt Alert-2 đang giữ [P0, P1] → Kafka tự chuyển cả 3 Partition sang Alert-1 sau ~3s; Storage không ảnh hưởng.",
+          situation: "Dịch vụ cảnh báo chạy 2 bản song song (Alert-1 và Alert-2 trong cùng Consumer Group) để chia tải 3 Partition; bất ngờ Alert-2 bị lỗi hoặc tắt máy.",
+          steps: [
+            "Ban đầu: Alert-1 chỉ đọc Partition [P2], Alert-2 đọc [P0, P1]. Cùng lúc đó Storage Group độc lập vẫn đọc đủ [P0, P1, P2].",
+            "Khi Alert-2 sập: Group Coordinator trong Kafka phát hiện mất heartbeat (session timeout).",
+            "Kafka kích hoạt quá trình Rebalance: thu hồi (Revoke) phân vùng cũ và giao toàn bộ [P0, P1, P2] cho Alert-1 gánh thay.",
+            "Vì sử dụng Manual Offset Commit (enable.auto.commit=False), Alert-1 đọc nối tiếp chính xác từ Offset cuối cùng Alert-2 đã xử lý xong — không bỏ sót cảnh báo."
+          ],
+          handling: "Đảm bảo cả khả năng mở rộng ngang (Horizontal Scaling) lẫn tự phục hồi (Self-healing) ở tầng xử lý ứng dụng.",
+          evidence: "Đo thật trên VM-2 (EXP-5): Ngắt Alert-2 → Alert-1 tiếp quản đủ [0, 1, 2] sau đúng 2.966 giây (Lần 2: 3.007 giây); Storage Group nhận đủ 30/30 độc lập.",
+          qa: "Thầy hỏi: 'Nếu mở 4 Consumer trong cùng Group cho topic 3 Partition thì sao?' → Trả lời: Chỉ có 3 Consumer làm việc (mỗi con 1 Partition), con thứ 4 sẽ ở trạng thái rảnh (Standby) chờ dự phòng khi 1 con kia chết."
+        },
+        {
+          id: "uc09",
+          code: "UC-09",
+          cat: "Dữ liệu lỗi & Kho lạnh GDP",
+          title: "Gói tin rác Poison Pill → Cách ly DLQ",
+          short: "Cảm biến nhiễu gửi JSON vỡ, 'NaN' hoặc 999°C → Bridge chặn lại đẩy sang Dead Letter Queue, 0 crash!",
+          situation: "Cảm biến bị đứt dây đo hoặc nhiễu điện gửi lên gói tin hỏng ({broken_json, thiếu trường temp, temp='NaN', hoặc 999.5°C vô lý về vật lý).",
+          steps: [
+            "Nếu không kiểm định: Consumer phía sau chạy hàm ép kiểu float(temp) hoặc json.loads() sẽ văng ngoại lệ và CRASH liên tục (vòng lặp Poison Pill làm tắc cứng cả Partition!).",
+            "Trong dự án: bridge.py chạy hàm validate_temperature_payload() kiểm tra cú pháp JSON, kiểu dữ liệu và biên vật lý (-80°C đến +150°C).",
+            "Gói hợp lệ đi tiếp vào topic chính iot.temperature.",
+            "Gói lỗi bị bẻ lái sang topic cách ly iot.temperature.dlq (Dead Letter Queue) kèm nguyên nhân lỗi (error_reason) và raw_payload để kỹ sư kiểm tra bảo trì phần cứng."
+          ],
+          handling: "Nguyên tắc cách ly lỗi (Fault Isolation): 1 cảm biến hỏng không bao giờ được phép làm tê liệt hệ thống giám sát của hàng trăm tủ vaccine khác.",
+          evidence: "Đo thật trên 2 VM Azure (EXP-8): Trộn lẫn 18 gói hợp lệ + 5 gói Poison Pill → Luồng chính nhận đủ 18/18, DLQ tách gọn 5/5, Bridge Crash = 0.",
+          qa: "Thầy hỏi: 'Sao không xóa luôn gói lỗi cho gọn mà phải đưa vào DLQ?' → Trả lời: Phải lưu lại vào DLQ để truy vết thiết bị nào đang hỏng cần thay thế, và phòng trường hợp lỗi do sai cấu hình parser để sau này sửa code còn chạy lại (reprocess) được."
+        },
+        {
+          id: "uc10",
+          code: "UC-10",
+          cat: "Dữ liệu lỗi & Kho lạnh GDP",
+          title: "Rò khí lạnh tủ vaccine — Toán Z-Score báo sớm",
+          short: "Nhiệt độ mới nhích lên 5.4°C (vẫn < 8°C GDP) nhưng Toán thống kê đã bắt được bất thường sớm 2.6°C!",
+          situation: "Tủ vaccine HCM-02 bị đóng cửa không kín hoặc rò gas làm lạnh: nhiệt độ đang đều ở 4.5°C bắt đầu tăng dần 4.7 → 5.4 → 6.3 → 7.4 → 8.8°C.",
+          steps: [
+            "Cách làm cũ (chỉ đặt ngưỡng cứng > 8.0°C): hệ thống im re suốt quá trình rò rỉ, tới lúc vượt 8.0°C mới báo thì lô vaccine đã bắt đầu hỏng.",
+            "Cách làm của dự án (anomaly_detector.py): kết hợp 3 lớp Toán thống kê thuần Python trên 10 mẫu trượt gần nhất: (1) Biên cứng GDP 2–8°C, (2) Rolling Z-Score = (T - μ)/σ > 3.0, (3) Tốc độ tăng nhiệt ΔT ≥ 0.6°C/mẫu.",
+            "Ngay khi nhiệt độ mới nhích tới 5.4°C (Z = +5.87, ΔT = +0.7°C), hệ thống bật EARLY WARNING (vàng) sớm hơn ngưỡng hỏng thuốc tới 2.6°C!",
+            "Nếu không xử lý kịp để vượt 8.0°C (hoặc dưới 2.0°C gây đông đá), lập tức nâng lên CRITICAL GDP BREACH (đỏ)."
+          ],
+          handling: "Với bài toán 1 biến nhiệt độ, Toán thống kê vừa siêu nhanh (~61 µs/mẫu), minh bạch dễ giải thích với dược sĩ, không cần đốt GPU/AI thừa thãi.",
+          evidence: "Đo thật trên VM-2 (EXP-8): Cảnh báo sớm kích hoạt ngay tại 5.4°C (z = 5.867, ΔT = 0.7°C), vi phạm cứng tại 8.8°C; thời gian tính toán chỉ 61.57 µs/mẫu.",
+          qa: "Thầy hỏi: 'Vậy khi nào mới cần dùng AI?' → Trả lời: Khi mở rộng lên quy mô thương mại đa biến (nhiệt độ + độ ẩm + dòng điện máy nén + tần suất mở cửa) để dự đoán hỏng máy nén trước vài ngày (như đã trình bày ở Câu 15)."
+        },
+        {
+          id: "uc11",
+          code: "UC-11",
+          cat: "Cơ bản & Thứ tự dữ liệu",
+          title: "Bật vs. Tắt Partition Key (Lệch thứ tự!)",
+          short: "So sánh trực tiếp: Tắt key khiến tin seq 1,2,3 rải 3 làn → đọc ra đảo lộn thứ tự, tính sai ΔT!",
+          situation: "Topic iot.temperature có 3 Partition để chạy song song. Nếu lập trình viên quên gắn Partition Key = device_id thì chuyện gì xảy ra?",
+          steps: [
+            "Nhìn sang hộp '3 Partition Kafka' ở góc dưới: hiện tại Partition Key đang TẮT (random).",
+            "Các gói tin liên tiếp seq 1, 2, 3, 4, 5 của cùng 1 tủ HCM-01 bị ném ngẫu nhiên sang P0, P1, P2.",
+            "Vì 3 Partition được xử lý song song tốc độ khác nhau, Consumer đọc gói seq 5 TRƯỚC seq 3 (chip đỏ báo OOO — Out-of-Order) → làm sai lệch hoàn toàn phép tính tốc độ tăng nhiệt ΔT!",
+            "Bấm nút 'Bật lại Key = device_id' để thấy ngay mọi gói của cùng 1 tủ tự quy về đúng 1 Partition duy nhất → 0 lần lệch thứ tự!"
+          ],
+          handling: "Kafka chỉ cam kết thứ tự tuyệt đối TRONG CÙNG 1 PARTITION. Gắn key = device_id (hash Murmur2) khóa cứng mọi bản tin của 1 thiết bị vào đúng 1 làn.",
+          evidence: "Đo thật trên VM-2 (EXP-3, 90 tin / 3 Partition): Bật Key = 0 lần lệch thứ tự; Tắt Key (random) = 56 lần lệch thứ tự (Lần 2: 50 lần).",
+          qa: "Thầy hỏi: 'Gắn key theo device_id có rủi ro gì không?' → Trả lời: Nếu 1 thiết bị gửi quá nhiều so với các thiết bị khác sẽ gây lệch tải (Hot Partition); giải pháp là chọn khóa hợp lý và thiết kế số Partition phù hợp."
+        },
+        {
+          id: "uc12",
+          code: "UC-12",
+          cat: "Cơ bản & Thứ tự dữ liệu",
+          title: "Dịch vụ mới đọc lại lịch sử (Kafka Replay)",
+          short: "Bật thêm nhóm Audit mới (--from-beginning): MQTT cho 0 tin cũ, Kafka phát lại 100% từ Offset 0!",
+          situation: "Cơ quan thanh tra dược phẩm hoặc hệ thống phân tích mới vừa được triển khai và muốn kiểm tra lại toàn bộ nhiệt độ kho lạnh đã ghi từ đầu ca trực.",
+          steps: [
+            "Nếu chỉ dùng MQTT: khi một client mới kết nối vào Mosquitto (clean_session=True), nó nhận ĐÚNG 0 TIN CŨ (trừ 1 gói retained cuối cùng nếu có) vì MQTT không lưu chuỗi lịch sử.",
+            "Với Apache Kafka: dữ liệu đã ghi được lưu bền vững theo Retention Policy (24 giờ / 7 ngày) trên ổ đĩa cụm 3 broker.",
+            "Chỉ cần mở Consumer với tên Group mới (audit-replay-group) và cờ --from-beginning (auto.offset.reset=earliest): Kafka tự động phát lại toàn bộ lịch sử từ Offset 0!",
+            "Quá trình Replay hoàn toàn không làm ảnh hưởng hay chậm nhóm Alert đang giám sát thời gian thực."
+          ],
+          handling: "Biến hệ thống IoT từ 'chỉ xem hiện tại' thành nền tảng dữ liệu có khả năng truy xuất nguồn gốc (Audit Trail) và phục hồi khi sửa lỗi nghiệp vụ.",
+          evidence: "Đo thật trên 2 VM Azure (EXP-2): Khả năng đọc lại lịch sử — MQTT clean_session nhận 0/100 tin, trong khi Kafka Consumer Group mới nhận đủ 100/100 tin.",
+          qa: "Thầy hỏi: 'Lưu lịch sử trên Kafka mãi có đầy ổ cứng không?' → Trả lời: Không, ta cấu hình log.retention.hours (vd 24h hoặc 7 ngày) để Kafka tự dọn log cũ, còn dữ liệu lưu nhiều năm sẽ do nhóm Storage đẩy sang Database/Data Lake."
+        }
+      ];
+
+      // =====================================================================
+      // 2. SIMULATION STATE
+      // =====================================================================
+      const state = {
+        ucId: "uc01",
+        running: true,
+        speed: 1.0,
+        simTime: 0,
+        tickAccum: 0,
+        haRoundRobin: 0,
+
+        // Feature toggles
+        usePartitionKey: true,
+        localBufferEnabled: true,
+        slowConsumer: false,
+        leakActive: false,
+        replayActive: false,
+
+        // Node health / network flags
+        wanUp: true,
+        bridgeUp: true,
+        mqttHcmUp: true,
+        mqttHnUp: true,
+        mqttHcmHealthTimer: 0,
+        haproxySeesHcmUp: true,
+        kafkaUp: [true, true, true], // K1, K2, K3
+        alert1Up: true,
+        alert2Up: true,
+        rebalanceTimer: 0,
+        partitionOwners: ["Alert-2", "Alert-2", "Alert-1"], // P0, P1, P2
+
+        // Sensors
+        sensors: [
+          { id: "hcm-fridge-01", label: "HCM-01", site: "HCM", temp: 4.5, seq: 0, wifiUp: true, alive: true, offlineTimer: 0, lwtSent: false, buffer: [], lastTemp: 4.5 },
+          { id: "hcm-fridge-02", label: "HCM-02", site: "HCM", temp: 4.5, seq: 0, wifiUp: true, alive: true, offlineTimer: 0, lwtSent: false, buffer: [], lastTemp: 4.5, driftVal: 4.5, driftTicks: 0 },
+          { id: "hn-fridge-01",  label: "HN-01",  site: "HN",  temp: 4.4, seq: 0, wifiUp: true, alive: true, offlineTimer: 0, lwtSent: false, buffer: [], lastTemp: 4.4 }
+        ],
+
+        // Queues
+        mqttQueueHcm: [], // persistent session queue when WAN/Bridge down
+        mqttQueueHn: [],
+        kafkaPartitions: [[], [], []], // items waiting for alert consumer
+        kafkaHistory: [], // stored messages for replay
+        partitionRecentChips: [[], [], []], // visual chips {dev, seq, ooo, buf}
+        lastConsumedSeqByDev: {}, // to detect OOO
+        dlqCount: 0,
+        storageCount: 0,
+        replayProgress: 0,
+        consumerCooldown: 0,
+
+        // Rolling Z-Score detector for HCM-02
+        hcm02History: [4.5, 4.4, 4.6, 4.5, 4.5, 4.4, 4.6, 4.5, 4.5, 4.5],
+        chartPoints: [
+          { t: 4.5, sev: "NORMAL" }, { t: 4.4, sev: "NORMAL" }, { t: 4.6, sev: "NORMAL" },
+          { t: 4.5, sev: "NORMAL" }, { t: 4.5, sev: "NORMAL" }, { t: 4.4, sev: "NORMAL" },
+          { t: 4.6, sev: "NORMAL" }, { t: 4.5, sev: "NORMAL" }, { t: 4.5, sev: "NORMAL" },
+          { t: 4.5, sev: "NORMAL" }
+        ],
+        lastMath: { temp: 4.5, z: 0, dt: 0, sev: "NORMAL" },
+
+        // Counters
+        kpi: { measured: 0, kafka: 0, dlq: 0, loss: 0, ooo: 0 },
+
+        // Animated packets on canvas
+        packets: [],
+        // Scheduled scenario cues
+        scenarioTimers: [],
+        // Clickable hitboxes updated each draw
+        hitboxes: [],
+        hoveredHitbox: null
+      };
+
+      // =====================================================================
+      // 3. DOM ELEMENTS
+      // =====================================================================
+      const canvas = document.getElementById("simCanvas");
+      const ctx = canvas.getContext("2d");
+      const chartCanvas = document.getElementById("chartCanvas");
+      const chartCtx = chartCanvas.getContext("2d");
+
+      const elUcList = document.getElementById("ucList");
+      const elExplain = document.getElementById("explainPanel");
+      const elLogList = document.getElementById("logList");
+      const elBanner = document.getElementById("liveActionBanner");
+      const elExtra = document.getElementById("ucExtraControls");
+
+      function nowClock() {
+        const d = new Date();
+        return d.toTimeString().slice(0, 8);
+      }
+
+      function addLog(tag, cls, msg) {
+        const row = document.createElement("div");
+        row.className = "log-row";
+        row.innerHTML = `<span class="log-ts">${nowClock()}</span><span class="log-tag ${cls}">[${tag}]</span><span>${msg}</span>`;
+        elLogList.prepend(row);
+        while (elLogList.children.length > 70) elLogList.removeChild(elLogList.lastChild);
+      }
+
+      // =====================================================================
+      // 4. NODE COORDINATES ON LOGICAL 1140 x 430 CANVAS
+      // =====================================================================
+      const W = 1140, H = 430;
+      const POS = {
+        sensors: [
+          { x: 24, y: 58,  w: 146, h: 92 },
+          { x: 24, y: 172, w: 146, h: 92 },
+          { x: 24, y: 286, w: 146, h: 92 }
+        ],
+        haproxy:   { x: 222, y: 158, w: 112, h: 112 },
+        mqttHcm:   { x: 360, y: 84,  w: 132, h: 102 },
+        mqttHn:    { x: 360, y: 242, w: 132, h: 102 },
+        wanGate:   { x: 512, y: 184, w: 46,  h: 62  },
+        bridge:    { x: 582, y: 156, w: 118, h: 118 },
+        kafka: [
+          { x: 734, y: 56,  w: 134, h: 78 },
+          { x: 734, y: 150, w: 134, h: 78 },
+          { x: 734, y: 244, w: 134, h: 78 }
+        ],
+        dlq:       { x: 734, y: 342, w: 134, h: 64 },
+        alert1:    { x: 924, y: 54,  w: 186, h: 74 },
+        alert2:    { x: 924, y: 142, w: 186, h: 74 },
+        storage:   { x: 924, y: 230, w: 186, h: 72 },
+        audit:     { x: 924, y: 316, w: 186, h: 86 }
+      };
+
+      function centerOf(box) { return { x: box.x + box.w / 2, y: box.y + box.h / 2 }; }
+      function rightOf(box)  { return { x: box.x + box.w,     y: box.y + box.h / 2 }; }
+      function leftOf(box)   { return { x: box.x,             y: box.y + box.h / 2 }; }
+
+      function spawnPacket(fromPt, toPt, opts) {
+        if (state.packets.length > 90) state.packets.shift();
+        state.packets.push({
+          x1: fromPt.x, y1: fromPt.y,
+          x2: toPt.x,   y2: toPt.y,
+          t: 0,
+          dur: opts.dur || 0.55,
+          color: opts.color || "#22c55e",
+          label: opts.label || "",
+          radius: opts.radius || 7,
+          onArrive: opts.onArrive || null
+        });
+      }
+
+      // =====================================================================
+      // 5. CORE PIPELINE SIMULATION LOGIC
+      // =====================================================================
+      function countAliveKafka() {
+        return state.kafkaUp.filter(Boolean).length;
+      }
+
+      function hashPartition(devId) {
+        if (!state.usePartitionKey) return Math.floor(Math.random() * 3);
+        // Deterministic mapping matching EXP-3 style
+        if (devId === "hcm-fridge-01") return 2;
+        if (devId === "hcm-fridge-02") return 1;
+        return 0;
+      }
+
+      function evaluateColdChainMath(temp) {
+        const hist = state.hcm02History;
+        const n = hist.length;
+        const mean = hist.reduce((a, b) => a + b, 0) / n;
+        const variance = hist.reduce((a, b) => a + (b - mean) ** 2, 0) / n;
+        const std = Math.max(Math.sqrt(variance), 0.08);
+        const z = (temp - mean) / std;
+        const dt = temp - hist[n - 1];
+        let sev = "NORMAL";
+        if (temp > 8.0 || temp < 2.0) sev = "CRITICAL";
+        else if (Math.abs(z) > 3.0 || Math.abs(dt) >= 0.6) sev = "WARNING";
+
+        if (sev === "NORMAL") {
+          hist.push(temp);
+          if (hist.length > 10) hist.shift();
+        }
+        state.lastMath = { temp, z, dt, sev };
+        state.chartPoints.push({ t: temp, sev });
+        if (state.chartPoints.length > 26) state.chartPoints.shift();
+        return state.lastMath;
+      }
+
+      function generateSensorReading(sIdx) {
+        const s = state.sensors[sIdx];
+        if (!s.alive) return;
+
+        s.seq += 1;
+        let temp;
+        if (sIdx === 1 && state.leakActive) {
+          s.driftTicks += 1;
+          if (s.driftTicks <= 2) {
+            temp = +(4.5 + (Math.random() - 0.5) * 0.2).toFixed(1);
+          } else {
+            s.driftVal = Math.min(10.6, +(s.driftVal + 0.65 + Math.random() * 0.25).toFixed(1));
+            temp = s.driftVal;
+          }
+        } else {
+          temp = +(4.5 + Math.sin(s.seq * 0.6 + sIdx) * 0.25 + (Math.random() - 0.5) * 0.14).toFixed(1);
+        }
+        s.lastTemp = s.temp;
+        s.temp = temp;
+        state.kpi.measured += 1;
+
+        const msg = {
+          dev: s.id,
+          shortDev: s.label,
+          site: s.site,
+          seq: s.seq,
+          temp,
+          fromBuffer: false,
+          poison: false,
+          ts: nowClock()
+        };
+
+        // Case: Sensor Wi-Fi disconnected!
+        if (!s.wifiUp) {
+          if (state.localBufferEnabled) {
+            if (s.buffer.length < 24) {
+              msg.fromBuffer = true;
+              s.buffer.push(msg);
+              addLog("BUFFER", "t-warn", `${s.label} mất Wi-Fi nhưng VẪN ĐO ${temp}°C (#${s.seq}) → lưu Local Buffer (${s.buffer.length} gói)`);
+            } else {
+              // Ring buffer overwrite oldest
+              s.buffer.shift();
+              msg.fromBuffer = true;
+              s.buffer.push(msg);
+              addLog("BUFFER", "t-warn", `${s.label} Ring Buffer đầy (24/24) → ghi đè mẫu cũ nhất`);
+            }
+          } else {
+            state.kpi.loss += 1;
+            addLog("LOSS", "t-err", `${s.label} mất Wi-Fi & TẮT Buffer (QoS 0) → MẤT bản tin ${temp}°C (#${s.seq})!`);
+          }
+          return;
+        }
+
+        // Wi-Fi is UP -> send to HAProxy
+        sendSensorToHAProxy(sIdx, msg);
+      }
+
+      function flushSensorBuffer(sIdx) {
+        const s = state.sensors[sIdx];
+        if (!s.wifiUp || !s.alive || s.buffer.length === 0) return;
+        const total = s.buffer.length;
+        addLog("FLUSH", "t-ok", `${s.label} có mạng trở lại → XẢ BÙ ${total} bản tin tồn đọng theo đúng thứ tự seq!`);
+        const batch = s.buffer.splice(0, s.buffer.length);
+        batch.forEach((msg, idx) => {
+          setTimeout(() => {
+            if (!s.alive || !s.wifiUp) {
+              s.buffer.unshift(msg);
+              return;
+            }
+            sendSensorToHAProxy(sIdx, msg, 0.38);
+          }, idx * 140);
+        });
+      }
+
+      function sendSensorToHAProxy(sIdx, msg, speedDur = 0.45) {
+        const sBox = POS.sensors[sIdx];
+        const color = msg.poison ? "#a855f7" : (msg.fromBuffer ? "#f59e0b" : (msg.temp > 8 || msg.temp < 2 ? "#ef4444" : (msg.temp >= 5.3 ? "#f59e0b" : "#22c55e")));
+        const lbl = msg.poison ? "☠" : (msg.fromBuffer ? `B#${msg.seq}` : `${msg.temp}°`);
+
+        spawnPacket(rightOf(sBox), leftOf(POS.haproxy), {
+          dur: speedDur,
+          color,
+          label: lbl,
+          onArrive: () => routeFromHAProxy(msg, color, lbl)
+        });
+      }
+
+      function routeFromHAProxy(msg, color, lbl) {
+        let target = null;
+        const hcmAvail = state.mqttHcmUp && state.haproxySeesHcmUp;
+        const hnAvail = state.mqttHnUp;
+
+        if (hcmAvail && hnAvail) {
+          state.haRoundRobin = 1 - state.haRoundRobin;
+          target = state.haRoundRobin === 0 ? "HCM" : "HN";
+        } else if (hcmAvail) {
+          target = "HCM";
+        } else if (hnAvail) {
+          target = "HN";
+        } else {
+          state.kpi.loss += 1;
+          addLog("HAPROXY", "t-err", `Cả 2 MQTT Broker đều sập! Không thể chuyển tiếp #${msg.seq}`);
+          return;
+        }
+
+        const dstBox = target === "HCM" ? POS.mqttHcm : POS.mqttHn;
+        spawnPacket(rightOf(POS.haproxy), leftOf(dstBox), {
+          dur: 0.36,
+          color,
+          label: lbl,
+          onArrive: () => arriveAtMqtt(target, msg, color, lbl)
+        });
+      }
+
+      function arriveAtMqtt(brokerName, msg, color, lbl) {
+        // Check if broker still up
+        if ((brokerName === "HCM" && !state.mqttHcmUp) || (brokerName === "HN" && !state.mqttHnUp)) {
+          state.kpi.loss += 1;
+          return;
+        }
+        // Check WAN + Bridge
+        if (!state.wanUp || !state.bridgeUp) {
+          const q = brokerName === "HCM" ? state.mqttQueueHcm : state.mqttQueueHn;
+          msg.fromBuffer = true;
+          q.push(msg);
+          if (q.length === 1 || q.length % 4 === 0) {
+            addLog("MQTT-Q", "t-warn", `Mosquitto-${brokerName} giữ hộ ${q.length} tin QoS 1 (Persistent Session) chờ Bridge kết nối lại`);
+          }
+          return;
+        }
+        forwardMqttToBridge(brokerName, msg, color, lbl);
+      }
+
+      function flushMqttQueues() {
+        if (!state.wanUp || !state.bridgeUp) return;
+        [["HCM", state.mqttQueueHcm], ["HN", state.mqttQueueHn]].forEach(([name, q]) => {
+          if (q.length === 0) return;
+          const cnt = q.length;
+          addLog("BRIDGE", "t-ok", `Bridge kết nối lại Mosquitto-${name} → Nhận bù ${cnt}/${cnt} tin Persistent Session (0 mất tin)!`);
+          const items = q.splice(0, q.length);
+          items.forEach((m, i) => {
+            setTimeout(() => {
+              if (!state.wanUp || !state.bridgeUp) { q.unshift(m); return; }
+              forwardMqttToBridge(name, m, "#f59e0b", `B#${m.seq}`);
+            }, i * 95);
+          });
+        });
+      }
+
+      function forwardMqttToBridge(brokerName, msg, color, lbl) {
+        const srcBox = brokerName === "HCM" ? POS.mqttHcm : POS.mqttHn;
+        spawnPacket(rightOf(srcBox), leftOf(POS.bridge), {
+          dur: 0.45,
+          color,
+          label: lbl,
+          onArrive: () => processAtBridge(msg, color, lbl)
+        });
+      }
+
+      function processAtBridge(msg, color, lbl) {
+        if (!state.bridgeUp) {
+          state.mqttQueueHcm.push(msg);
+          return;
+        }
+
+        // 1. Validate payload (Poison Pill -> DLQ)
+        if (msg.poison) {
+          spawnPacket(rightOf(POS.bridge), leftOf(POS.dlq), {
+            dur: 0.45,
+            color: "#a855f7",
+            label: "DLQ",
+            onArrive: () => {
+              state.kpi.dlq += 1;
+              state.dlqCount += 1;
+              addLog("DLQ", "t-dlq", `Chặn gói rác (${msg.reason}) từ ${msg.shortDev} → iot.temperature.dlq (0 Crash!)`);
+            }
+          });
+          return;
+        }
+
+        // 2. Check Kafka Quorum (RF=3, min.ISR=2)
+        const aliveK = countAliveKafka();
+        if (aliveK < 2) {
+          // NotEnoughReplicas! Bridge retries / buffers back to MQTT or holds
+          addLog("KAFKA", "t-err", `TỪ CHỐI GHI (NotEnoughReplicas): chỉ còn ${aliveK}/3 broker < min.ISR=2! Bảo toàn dữ liệu, chờ khôi phục node.`);
+          if (state.mqttHcmUp) state.mqttQueueHcm.push(msg);
+          return;
+        }
+
+        // Choose Partition & active Leader Broker
+        const part = msg.isLwt ? 0 : hashPartition(msg.dev);
+        // Preferred leader broker = part (0->K1, 1->K2, 2->K3), fallback to first alive broker
+        let leaderIdx = part;
+        if (!state.kafkaUp[leaderIdx]) {
+          leaderIdx = state.kafkaUp.findIndex(Boolean);
+        }
+
+        const kBox = POS.kafka[leaderIdx];
+        spawnPacket(rightOf(POS.bridge), leftOf(kBox), {
+          dur: 0.42,
+          color,
+          label: msg.isLwt ? "LWT" : `P${part}`,
+          onArrive: () => arriveAtKafka(leaderIdx, part, msg, color)
+        });
+      }
+
+      function arriveAtKafka(leaderIdx, part, msg, color) {
+        if (countAliveKafka() < 2) {
+          state.mqttQueueHcm.push(msg);
+          return;
+        }
+        state.kpi.kafka += 1;
+
+        // Visual replication pulse to other alive brokers
+        state.kafkaUp.forEach((up, idx) => {
+          if (up && idx !== leaderIdx) {
+            spawnPacket(centerOf(POS.kafka[leaderIdx]), centerOf(POS.kafka[idx]), {
+              dur: 0.28,
+              color: "#38bdf8",
+              label: "",
+              radius: 4
+            });
+          }
+        });
+
+        // LWT notification fast-track
+        if (msg.isLwt) {
+          const targetAlert = state.alert1Up ? POS.alert1 : POS.alert2;
+          spawnPacket(rightOf(POS.kafka[leaderIdx]), leftOf(targetAlert), {
+            dur: 0.35,
+            color: "#ef4444",
+            label: "OFF",
+            onArrive: () => {
+              addLog("ALERT", "t-err", `🚨 LWT KÍCH HOẠT: Thiết bị ${msg.shortDev} báo OFFLINE đột ngột!`);
+            }
+          });
+          return;
+        }
+
+        // Store in Kafka history for Replay (UC-12)
+        state.kafkaHistory.push({ ...msg, part, offset: state.kpi.kafka });
+        if (state.kafkaHistory.length > 150) state.kafkaHistory.shift();
+
+        // Push to partition queue for Alert Group
+        state.kafkaPartitions[part].push({ ...msg, part, leaderIdx, color });
+
+        // Independent Storage Group consumes immediately in parallel
+        spawnPacket(rightOf(POS.kafka[leaderIdx]), leftOf(POS.storage), {
+          dur: 0.45,
+          color: "#38bdf8",
+          label: "",
+          radius: 4.5,
+          onArrive: () => { state.storageCount += 1; }
+        });
+      }
+
+      function consumeStep(dt) {
+        state.consumerCooldown -= dt;
+        if (state.consumerCooldown > 0) return;
+
+        // If rebalancing, pause alert consumption briefly
+        if (state.rebalanceTimer > 0) return;
+
+        const interval = state.slowConsumer ? 0.48 : 0.14;
+        state.consumerCooldown = interval;
+
+        // Round-robin through 3 partitions
+        for (let p = 0; p < 3; p++) {
+          const q = state.kafkaPartitions[p];
+          if (q.length === 0) continue;
+
+          const owner = state.partitionOwners[p];
+          const ownerBox = owner === "Alert-1" ? POS.alert1 : POS.alert2;
+          if ((owner === "Alert-1" && !state.alert1Up) || (owner === "Alert-2" && !state.alert2Up)) continue;
+
+          const item = q.shift();
+          // Check ordering per device
+          const prevSeq = state.lastConsumedSeqByDev[item.dev] || 0;
+          let isOoo = false;
+          if (item.seq < prevSeq) {
+            isOoo = true;
+            state.kpi.ooo += 1;
+            addLog("ORDER", "t-err", `LỆCH THỨ TỰ ${item.shortDev}: nhận #${item.seq} sau #${prevSeq} (do tắt Partition Key!)`);
+          }
+          state.lastConsumedSeqByDev[item.dev] = Math.max(prevSeq, item.seq);
+
+          // Update partition visual chip list
+          const chips = state.partitionRecentChips[p];
+          chips.push({ dev: item.shortDev.replace("-0", ""), seq: item.seq, ooo: isOoo, buf: item.fromBuffer });
+          if (chips.length > 7) chips.shift();
+
+          const srcK = POS.kafka[state.kafkaUp[item.leaderIdx] ? item.leaderIdx : Math.max(0, state.kafkaUp.findIndex(Boolean))];
+          spawnPacket(rightOf(srcK), leftOf(ownerBox), {
+            dur: 0.36,
+            color: isOoo ? "#ef4444" : item.color,
+            label: `#${item.seq}`,
+            onArrive: () => {
+              if (item.dev === "hcm-fridge-02") {
+                const res = evaluateColdChainMath(item.temp);
+                if (res.sev === "CRITICAL") {
+                  addLog("GDP!", "t-err", `🚨 VI PHẠM CỨNG GDP: HCM-02 = ${item.temp}°C (ngoài 2–8°C)!`);
+                } else if (res.sev === "WARNING") {
+                  addLog("MATH", "t-warn", `⚠ CẢNH BÁO SỚM TOÁN HỌC: HCM-02 = ${item.temp}°C (Z=${res.z.toFixed(2)}, ΔT=+${res.dt.toFixed(2)}°C) — sớm trước ngưỡng 8°C!`);
+                }
+              }
+            }
+          });
+          // If slow consumer, only process 1 partition per tick so Lag builds visibly
+          if (state.slowConsumer) break;
+        }
+      }
+
+      // =====================================================================
+      // 6. FAULT-INJECTION ACTIONS (USER & SCENARIO TRIGGERABLE)
+      // =====================================================================
+      function toggleSensorWifi(sIdx = 0, forceVal = null) {
+        const s = state.sensors[sIdx];
+        if (!s.alive) {
+          s.alive = true; s.wifiUp = true; s.lwtSent = false; s.offlineTimer = 0;
+          addLog("SENSOR", "t-ok", `${s.label} đã cấp điện khởi động lại (ONLINE)`);
+          syncButtons(); return;
+        }
+        s.wifiUp = forceVal !== null ? forceVal : !s.wifiUp;
+        if (!s.wifiUp) {
+          s.offlineTimer = 0;
+          s.lwtSent = false;
+          addLog("WIFI", "t-warn", `📡 ${s.label} MẤT MẠNG cục bộ! Cảm biến VẪN TIẾP TỤC ĐO và lưu vào Local Buffer.`);
+          setBanner(`📡 <strong>${s.label} mất Wi-Fi!</strong> Quan sát ô ${s.label}: nó <strong>VẪN ĐO tiếp</strong> và thanh Local Buffer phồng lên. Bấm lại "Nối Wi-Fi" để xem xả bù!`);
+        } else {
+          s.lwtSent = false;
+          addLog("WIFI", "t-ok", `📡 ${s.label} CÓ MẠNG TRỞ LẠI → Bắt đầu xả bù hàng đợi (${s.buffer.length} gói)!`);
+          setBanner(`✅ <strong>${s.label} có mạng trở lại!</strong> Toàn bộ ${s.buffer.length} mẫu đo trong lúc rớt mạng đang được xả bù về Cloud theo đúng thứ tự!`);
+          flushSensorBuffer(sIdx);
+        }
+        syncButtons();
+      }
+
+      function toggleKillSensor(sIdx = 0, forceAlive = null) {
+        const s = state.sensors[sIdx];
+        s.alive = forceAlive !== null ? forceAlive : !s.alive;
+        if (!s.alive) {
+          s.wifiUp = false;
+          s.lwtSent = true;
+          addLog("KILL-9", "t-err", `💀 ${s.label} CÚP ĐIỆN / kill -9 đột ngột → Ngừng đo hoàn toàn!`);
+          triggerLwtPacket(s);
+          setBanner(`💀 <strong>${s.label} chết đột ngột (kill -9)!</strong> Mosquitto lập tức phát "Di chúc" <strong>LWT OFFLINE</strong> trong 0.003s để báo động.`);
+        } else {
+          s.wifiUp = true;
+          s.lwtSent = false;
+          addLog("SENSOR", "t-ok", `🔌 ${s.label} đã có điện trở lại → gửi ONLINE (retained)`);
+          setBanner(`✅ <strong>${s.label} hoạt động trở lại</strong> và cập nhật trạng thái ONLINE.`);
+        }
+        syncButtons();
+      }
+
+      function triggerLwtPacket(s) {
+        const brokerName = state.mqttHcmUp ? "HCM" : (state.mqttHnUp ? "HN" : null);
+        if (!brokerName) return;
+        const msg = { dev: s.id, shortDev: s.label, site: s.site, seq: s.seq, isLwt: true };
+        addLog("LWT", "t-err", `Mosquitto-${brokerName} phát di chúc LWT: ${s.label} = OFFLINE`);
+        arriveAtMqtt(brokerName, msg, "#ef4444", "LWT");
+      }
+
+      function toggleKillMqttHcm(forceUp = null) {
+        state.mqttHcmUp = forceUp !== null ? forceUp : !state.mqttHcmUp;
+        if (!state.mqttHcmUp) {
+          state.mqttHcmHealthTimer = 1.6; // HAProxy detects in ~1.6s visual time (represents 4s fall 2)
+          addLog("MQTT", "t-err", `🔥 Container mosquitto-hcm (:1883) SẬP! HAProxy đang health-check (inter 2s fall 2)...`);
+          setBanner(`🔥 <strong>Mosquitto-HCM bị sập!</strong> HAProxy đang kiểm tra sức khỏe và sẽ tự động chuyển 100% lưu lượng sang <strong>Mosquitto-HN</strong>.`);
+        } else {
+          state.haproxySeesHcmUp = true;
+          addLog("HAPROXY", "t-ok", `✅ mosquitto-hcm sống lại (rise 2) → HAProxy chia tải cân bằng 50/50 trở lại.`);
+          setBanner(`✅ <strong>Mosquitto-HCM đã phục hồi!</strong> HAProxy tự động phân tải đều 50/50 cho cả 2 chi nhánh.`);
+        }
+        syncButtons();
+      }
+
+      function toggleWanOrBridge(forceUp = null) {
+        const next = forceUp !== null ? forceUp : !(state.wanUp && state.bridgeUp);
+        state.wanUp = next;
+        state.bridgeUp = next;
+        if (!next) {
+          addLog("WAN", "t-warn", `✂️ Đứt mạng WAN (VM-1 ↔ VM-2) / Dừng Bridge → Mosquitto giữ hộ tin QoS 1 bằng Persistent Session!`);
+          setBanner(`✂️ <strong>Đứt mạng WAN / Tắt Bridge!</strong> Cảm biến vẫn gửi vào Mosquitto bình thường; Mosquitto đang xếp hàng giữ hộ tin (Persistent Session).`);
+        } else {
+          addLog("WAN", "t-ok", `🔗 Khôi phục WAN & Bridge → Bắt đầu xả bù toàn bộ tin từ Mosquitto sang Kafka!`);
+          setBanner(`🔗 <strong>Nối lại WAN & Bridge!</strong> Mosquitto xả bù toàn bộ tin đã giữ hộ vào Kafka — 0 tin thất lạc!`);
+          flushMqttQueues();
+        }
+        syncButtons();
+      }
+
+      function triggerBurst(count = 36) {
+        state.slowConsumer = true;
+        addLog("BURST", "t-warn", `🌊 BÃO TIN NHẮN: 10 cảm biến đẩy dồn ${count} tin liên tục (Consumer chậm) → Quan sát Kafka gánh Lag!`);
+        setBanner(`🌊 <strong>Bão tin nhắn đang đổ vào!</strong> Consumer đang xử lý chậm — Kafka gánh toàn bộ làm kho đệm (Lag tăng vọt) rồi xả từ từ về 0, không sập!`);
+        for (let i = 0; i < count; i++) {
+          setTimeout(() => {
+            const sIdx = i % 3;
+            if (state.sensors[sIdx].alive && state.sensors[sIdx].wifiUp) {
+              generateSensorReading(sIdx);
+            }
+          }, i * 55);
+        }
+        syncButtons();
+      }
+
+      function toggleKafkaBroker(idx, forceUp = null) {
+        state.kafkaUp[idx] = forceUp !== null ? forceUp : !state.kafkaUp[idx];
+        const alive = countAliveKafka();
+        const name = `iot-kafka-${idx + 1}`;
+        if (!state.kafkaUp[idx]) {
+          if (alive >= 2) {
+            addLog("CHAOS", "t-warn", `💥 docker kill ${name}! Còn ${alive}/3 broker → KRaft tự bầu Leader mới, vẫn ghi OK (min.ISR=2)!`);
+            setBanner(`💥 <strong>Đã bắn chết ${name}!</strong> Cụm vẫn còn <strong>${alive}/3 broker</strong> ≥ min.ISR=2 → Kafka tự chuyển Leader, ghi nhận <strong>0 tin mất</strong>! (Thử kill thêm 1 node nữa xem!)`);
+          } else {
+            addLog("CHAOS", "t-err", `☠️ docker kill ${name}! Chỉ còn ${alive}/3 broker (< min.ISR=2) → Kafka TỪ CHỐI GHI để chống mất dữ liệu!`);
+            setBanner(`☠️ <strong>Cực đoan: chết 2/3 Kafka Broker!</strong> Vi phạm min.ISR=2 → Kafka <strong>chủ động ngừng ghi (NotEnoughReplicas)</strong> để bảo toàn dữ liệu cho tới khi bật lại ít nhất 1 node.`);
+          }
+        } else {
+          addLog("KAFKA", "t-ok", `✅ Khởi động lại ${name} → Đồng bộ Replica (Catch-up) vào tập ISR (${alive}/3 sống)!`);
+          if (alive >= 2) {
+            setBanner(`✅ <strong>${name} đã hồi phục (${alive}/3 broker sống)!</strong> Cụm Kafka hoạt động đủ ngưỡng ISR và tiếp tục ghi bình thường.`);
+            flushMqttQueues();
+          }
+        }
+        syncButtons();
+      }
+
+      function toggleAlert2(forceUp = null) {
+        state.alert2Up = forceUp !== null ? forceUp : !state.alert2Up;
+        if (!state.alert2Up) {
+          state.rebalanceTimer = 2.4;
+          addLog("REBAL", "t-warn", `🔌 Alert-2 bị ngắt! Kafka phát hiện mất heartbeat → Đang Rebalance [P0, P1] sang Alert-1 (~3s)...`);
+          setBanner(`🔌 <strong>Alert-2 đã tắt!</strong> Kafka đang thực hiện <strong>Rebalance (~3s)</strong> chuyển toàn bộ [P0, P1, P2] sang Alert-1 gánh thay.`);
+        } else {
+          state.rebalanceTimer = 1.6;
+          addLog("REBAL", "t-ok", `🔌 Alert-2 tham gia lại nhóm → Rebalance chia lại [P0, P1] cho Alert-2, [P2] cho Alert-1.`);
+          setBanner(`✅ <strong>Alert-2 tham gia lại!</strong> Kafka chia đều lại 3 Partition cho 2 Consumer chạy song song.`);
+        }
+        syncButtons();
+      }
+
+      function triggerPoisonPill() {
+        const reasons = ["invalid_json('{broken')", "missing_field:temp", "invalid_temp_type('NaN')", "out_of_physical_bounds(999.5°C)"];
+        const reason = reasons[Math.floor(Math.random() * reasons.length)];
+        const msg = {
+          dev: "hcm-fridge-01",
+          shortDev: "HCM-01",
+          site: "HCM",
+          seq: ++state.sensors[0].seq,
+          poison: true,
+          reason
+        };
+        addLog("POISON", "t-dlq", `🧪 Cảm biến HCM-01 gửi gói tin rác: ${reason}`);
+        setBanner(`🧪 <strong>Phát hiện gói rác Poison Pill (${reason})!</strong> Bridge chặn ngay và bẻ lái sang <strong>iot.temperature.dlq</strong> (màu tím), luồng chính không hề bị sập.`);
+        sendSensorToHAProxy(0, msg, 0.45);
+      }
+
+      function toggleColdLeak(forceVal = null) {
+        state.leakActive = forceVal !== null ? forceVal : !state.leakActive;
+        const s2 = state.sensors[1];
+        if (state.leakActive) {
+          s2.driftVal = 4.6;
+          s2.driftTicks = 0;
+          addLog("LEAK", "t-warn", `❄️ Mô phỏng hở cửa / rò khí lạnh tủ HCM-02! Theo dõi biểu đồ Z-Score & ΔT bên dưới...`);
+          setBanner(`❄️ <strong>Tủ HCM-02 đang rò khí lạnh!</strong> Nhìn biểu đồ bên dưới: Toán thống kê (Z-Score + ΔT) sẽ báo sớm ngay ở <strong>~5.4°C</strong> trước khi vượt 8.0°C!`);
+        } else {
+          s2.driftVal = 4.5;
+          s2.temp = 4.5;
+          addLog("LEAK", "t-ok", `✅ Đã đóng kín cửa / sửa xong tủ HCM-02 → Nhiệt độ ổn định lại quanh 4.5°C.`);
+          setBanner(`✅ <strong>Tủ HCM-02 đã trở về vùng chuẩn GDP (4.5°C).</strong>`);
+        }
+        syncButtons();
+      }
+
+      function togglePartitionKey(forceVal = null) {
+        state.usePartitionKey = forceVal !== null ? forceVal : !state.usePartitionKey;
+        state.lastConsumedSeqByDev = {};
+        if (!state.usePartitionKey) {
+          addLog("KEY", "t-warn", `🔓 ĐÃ TẮT Partition Key (random) → Các gói tin của cùng cảm biến bị rải tung sang P0, P1, P2 → Gây lệch thứ tự!`);
+          setBanner(`🔓 <strong>Đang TẮT Partition Key!</strong> Xem khung "3 Partition Kafka" bên dưới: cùng 1 tủ nhưng tin nhảy lung tung cả 3 làn và báo đỏ OOO (lệch thứ tự)!`);
+        } else {
+          addLog("KEY", "t-ok", `🔑 ĐÃ BẬT Partition Key = device_id → Khóa chặt mỗi tủ vào 1 Partition cố định (0 lệch thứ tự).`);
+          setBanner(`🔑 <strong>Đang BẬT Partition Key = device_id!</strong> Mỗi cảm biến luôn đi đúng 1 làn cố định → bảo toàn 100% thứ tự thời gian.`);
+        }
+        syncButtons();
+      }
+
+      function triggerReplay() {
+        if (state.kafkaHistory.length === 0) {
+          addLog("REPLAY", "t-warn", `Chưa có đủ dữ liệu lịch sử — chờ vài giây để Kafka ghi thêm tin rồi bấm Replay nhé!`);
+          return;
+        }
+        state.replayActive = true;
+        state.replayProgress = 0;
+        const total = Math.min(state.kafkaHistory.length, 16);
+        addLog("REPLAY", "t-info", `⏪ Mở nhóm Audit mới (--from-beginning): MQTT cho 0 tin cũ | Kafka phát lại ${total}/${total} tin từ Offset 0!`);
+        setBanner(`⏪ <strong>Kafka Replay từ Offset 0!</strong> Nhóm Audit mới đọc lại được toàn bộ ${total} bản tin lịch sử mà không ảnh hưởng Alert/Storage (trong khi MQTT trả 0 tin cũ).`);
+        for (let i = 0; i < total; i++) {
+          setTimeout(() => {
+            const kIdx = state.kafkaUp.findIndex(Boolean);
+            if (kIdx < 0) return;
+            spawnPacket(rightOf(POS.kafka[kIdx]), leftOf(POS.audit), {
+              dur: 0.42,
+              color: "#38bdf8",
+              label: `O:${i}`,
+              onArrive: () => { state.replayProgress += 1; }
+            });
+          }, i * 115);
+        }
+      }
+
+      // =====================================================================
+      // 7. SCENARIO LOADER (CLEAN RESET + AUTO-DEMO FOR EACH OF 12 USE CASES)
+      // =====================================================================
+      function clearScenarioTimers() {
+        state.scenarioTimers.forEach(id => clearTimeout(id));
+        state.scenarioTimers = [];
+      }
+
+      function scheduleCue(ms, fn) {
+        const id = setTimeout(fn, ms);
+        state.scenarioTimers.push(id);
+      }
+
+      function resetAllState(clearLogs = false) {
+        clearScenarioTimers();
+        state.usePartitionKey = true;
+        state.localBufferEnabled = true;
+        state.slowConsumer = false;
+        state.leakActive = false;
+        state.replayActive = false;
+        state.wanUp = true;
+        state.bridgeUp = true;
+        state.mqttHcmUp = true;
+        state.mqttHnUp = true;
+        state.mqttHcmHealthTimer = 0;
+        state.haproxySeesHcmUp = true;
+        state.kafkaUp = [true, true, true];
+        state.alert1Up = true;
+        state.alert2Up = true;
+        state.rebalanceTimer = 0;
+        state.partitionOwners = ["Alert-2", "Alert-2", "Alert-1"];
+        state.sensors.forEach((s, i) => {
+          s.wifiUp = true; s.alive = true; s.offlineTimer = 0; s.lwtSent = false;
+          s.buffer = []; s.temp = i === 2 ? 4.4 : 4.5; s.lastTemp = s.temp;
+          s.driftVal = 4.5; s.driftTicks = 0;
+        });
+        state.mqttQueueHcm = [];
+        state.mqttQueueHn = [];
+        state.kafkaPartitions = [[], [], []];
+        state.partitionRecentChips = [[], [], []];
+        state.lastConsumedSeqByDev = {};
+        state.hcm02History = [4.5, 4.4, 4.6, 4.5, 4.5, 4.4, 4.6, 4.5, 4.5, 4.5];
+        state.chartPoints = state.hcm02History.map(t => ({ t, sev: "NORMAL" }));
+        state.lastMath = { temp: 4.5, z: 0, dt: 0, sev: "NORMAL" };
+        state.packets = [];
+        state.replayProgress = 0;
+        if (clearLogs) {
+          state.kpi = { measured: 0, kafka: 0, dlq: 0, loss: 0, ooo: 0 };
+          state.kafkaHistory = [];
+          state.storageCount = 0;
+          state.dlqCount = 0;
+          state.sensors.forEach(s => s.seq = 0);
+          elLogList.innerHTML = "";
+        }
+        syncButtons();
+      }
+
+      function setBanner(html) {
+        elBanner.innerHTML = html;
+      }
+
+      function selectUseCase(ucId) {
+        state.ucId = ucId;
+        state.running = true;
+        document.getElementById("btnPlayPause").textContent = "⏸ Tạm dừng";
+        resetAllState(false);
+
+        const uc = USE_CASES.find(u => u.id === ucId);
+        document.getElementById("stageTitle").textContent = `${uc.code}: ${uc.title}`;
+        document.getElementById("ucBadgeRight").textContent = uc.code;
+
+        // Highlight active sidebar button
+        document.querySelectorAll(".uc-btn").forEach(b => b.classList.toggle("active", b.dataset.id === ucId));
+
+        // Render explanation card
+        elExplain.innerHTML = `
+          <div class="explain-block">
+            <h4>1. Tình huống thực tế</h4>
+            <p>${uc.situation}</p>
+          </div>
+          <div class="explain-block">
+            <h4>2. Diễn biến từng bước trên sơ đồ</h4>
+            <ul>${uc.steps.map(s => `<li>${s}</li>`).join("")}</ul>
+          </div>
+          <div class="explain-block">
+            <h4>3. Cơ chế xử lý &amp; Kiến trúc bảo vệ</h4>
+            <p>${uc.handling}</p>
+          </div>
+          <div class="azure-evidence">
+            <strong>✅ Số liệu đo thật trên 2 VM Azure:</strong> ${uc.evidence}
+          </div>
+          <div class="qa-box">
+            <strong>🎓 Câu trả lời mẫu khi bảo vệ:</strong> ${uc.qa}
+          </div>
+        `;
+
+        // Context-specific action controls right on banner
+        elExtra.innerHTML = "";
+        addLog("SCENARIO", "t-info", `=== Kích hoạt kịch bản ${uc.code}: ${uc.title} ===`);
+
+        if (ucId === "uc01") {
+          setBanner("🟢 <strong>Luồng chuẩn hoạt động!</strong> Cảm biến HCM & HN gửi vào HAProxy (:1880) → chia 50/50 sang 2 Mosquitto → Bridge → 3 Kafka (RF=3) → Alert + Storage.");
+        } else if (ucId === "uc02") {
+          elExtra.innerHTML = `
+            <button id="uc2ToggleBuf" class="btn-ok">💾 Local Buffer + QoS 1: BẬT</button>
+            <button id="uc2Reconnect" class="btn-primary">📡 Nối lại Wi-Fi HCM-01 (Xả bù)</button>
+          `;
+          document.getElementById("uc2ToggleBuf").onclick = () => {
+            state.localBufferEnabled = !state.localBufferEnabled;
+            const b = document.getElementById("uc2ToggleBuf");
+            b.textContent = state.localBufferEnabled ? "💾 Local Buffer + QoS 1: BẬT" : "⚠️ Không Buffer (QoS 0 — Dễ mất tin)";
+            b.className = state.localBufferEnabled ? "btn-ok" : "btn-danger";
+            syncButtons();
+          };
+          document.getElementById("uc2Reconnect").onclick = () => toggleSensorWifi(0, !state.sensors[0].wifiUp);
+          scheduleCue(700, () => toggleSensorWifi(0, false));
+          scheduleCue(8200, () => {
+            if (state.ucId === "uc02" && !state.sensors[0].wifiUp) toggleSensorWifi(0, true);
+          });
+        } else if (ucId === "uc03") {
+          elExtra.innerHTML = `<button id="uc3Revive" class="btn-ok">🔌 Cấp điện lại cho HCM-01</button>`;
+          document.getElementById("uc3Revive").onclick = () => toggleKillSensor(0, !state.sensors[0].alive);
+          scheduleCue(900, () => toggleKillSensor(0, false));
+        } else if (ucId === "uc04") {
+          elExtra.innerHTML = `<button id="uc4Revive" class="btn-ok">🔄 Bật lại Mosquitto-HCM</button>`;
+          document.getElementById("uc4Revive").onclick = () => toggleKillMqttHcm(!state.mqttHcmUp);
+          scheduleCue(900, () => toggleKillMqttHcm(false));
+        } else if (ucId === "uc05") {
+          elExtra.innerHTML = `<button id="uc5Restore" class="btn-primary">🔗 Nối lại WAN &amp; Bridge (Xả bù)</button>`;
+          document.getElementById("uc5Restore").onclick = () => toggleWanOrBridge(!state.wanUp);
+          scheduleCue(800, () => toggleWanOrBridge(false));
+          scheduleCue(7800, () => {
+            if (state.ucId === "uc05" && !state.wanUp) toggleWanOrBridge(true);
+          });
+        } else if (ucId === "uc06") {
+          elExtra.innerHTML = `
+            <button id="uc6More" class="btn-warn">🌊 Bắn thêm 30 tin</button>
+            <button id="uc6Fast" class="btn-ok">⚡ Tăng tốc Consumer xả Lag</button>
+          `;
+          document.getElementById("uc6More").onclick = () => triggerBurst(30);
+          document.getElementById("uc6Fast").onclick = () => { state.slowConsumer = !state.slowConsumer; syncButtons(); };
+          scheduleCue(600, () => triggerBurst(36));
+        } else if (ucId === "uc07") {
+          elExtra.innerHTML = `
+            <button id="uc7Kill3" class="btn-danger">☠️ Thử Kill thêm Kafka-3 (1/3 node)</button>
+            <button id="uc7Restore" class="btn-ok">✅ Khôi phục cả 3 Kafka</button>
+          `;
+          document.getElementById("uc7Kill3").onclick = () => toggleKafkaBroker(2, !state.kafkaUp[2]);
+          document.getElementById("uc7Restore").onclick = () => {
+            toggleKafkaBroker(1, true);
+            toggleKafkaBroker(2, true);
+          };
+          scheduleCue(800, () => toggleKafkaBroker(1, false));
+        } else if (ucId === "uc08") {
+          elExtra.innerHTML = `<button id="uc8Revive" class="btn-ok">🔄 Bật lại Alert-2</button>`;
+          document.getElementById("uc8Revive").onclick = () => toggleAlert2(!state.alert2Up);
+          scheduleCue(900, () => toggleAlert2(false));
+        } else if (ucId === "uc09") {
+          elExtra.innerHTML = `<button id="uc9Poison" class="btn-purple">🧪 Bắn thêm gói rác Poison Pill</button>`;
+          document.getElementById("uc9Poison").onclick = () => triggerPoisonPill();
+          scheduleCue(700, () => triggerPoisonPill());
+          scheduleCue(2300, () => { if (state.ucId === "uc09") triggerPoisonPill(); });
+          scheduleCue(4000, () => { if (state.ucId === "uc09") triggerPoisonPill(); });
+        } else if (ucId === "uc10") {
+          elExtra.innerHTML = `<button id="uc10Fix" class="btn-ok">🔧 Sửa xong rò khí lạnh</button>`;
+          document.getElementById("uc10Fix").onclick = () => toggleColdLeak(!state.leakActive);
+          scheduleCue(600, () => toggleColdLeak(true));
+        } else if (ucId === "uc11") {
+          elExtra.innerHTML = `<button id="uc11Key" class="btn-primary">🔑 Bật lại Partition Key = device_id</button>`;
+          document.getElementById("uc11Key").onclick = () => togglePartitionKey(!state.usePartitionKey);
+          scheduleCue(400, () => {
+            togglePartitionKey(false);
+            state.slowConsumer = true;
+            for (let i = 0; i < 14; i++) {
+              setTimeout(() => { if (state.ucId === "uc11") generateSensorReading(0); }, i * 170);
+            }
+          });
+        } else if (ucId === "uc12") {
+          elExtra.innerHTML = `<button id="uc12Replay" class="btn-primary">⏪ Chạy lại Replay Offset 0</button>`;
+          document.getElementById("uc12Replay").onclick = () => triggerReplay();
+          // Seed history quickly if empty
+          if (state.kafkaHistory.length < 8) {
+            for (let i = 0; i < 10; i++) {
+              state.kafkaHistory.push({ dev: "hcm-fridge-01", shortDev: "HCM-01", temp: 4.5, seq: i + 1, part: 2, offset: i });
+            }
+          }
+          scheduleCue(700, () => triggerReplay());
+        }
+
+        syncButtons();
+      }
+
+      // =====================================================================
+      // 8. CANVAS RENDERING (CRISP HIGH-DPI PIPELINE + LIVE CHART)
+      // =====================================================================
+      function getCssVar(name) {
+        return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      }
+
+      function drawRoundRect(c, x, y, w, h, r, fill, stroke, lineWidth = 1.5) {
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.arcTo(x + w, y, x + w, y + h, r);
+        c.arcTo(x + w, y + h, x, y + h, r);
+        c.arcTo(x, y + h, x, y, r);
+        c.arcTo(x, y, x + w, y, r);
+        c.closePath();
+        if (fill) { c.fillStyle = fill; c.fill(); }
+        if (stroke) { c.strokeStyle = stroke; c.lineWidth = lineWidth; c.stroke(); }
+      }
+
+      function drawWire(c, p1, p2, active, color, dashed = false) {
+        c.save();
+        c.beginPath();
+        c.moveTo(p1.x, p1.y);
+        c.lineTo(p2.x, p2.y);
+        c.strokeStyle = active ? color : "#ef4444";
+        c.lineWidth = active ? 2 : 2;
+        if (dashed || !active) {
+          c.setLineDash(active ? [6, 5] : [4, 4]);
+          if (active) c.lineDashOffset = -state.simTime * 24;
+        }
+        c.stroke();
+        c.restore();
+      }
+
+      function drawPipeline() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const cssW = Math.max(880, canvas.clientWidth || W);
+        const cssH = 430;
+        if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+          canvas.width = Math.round(cssW * dpr);
+          canvas.height = Math.round(cssH * dpr);
+        }
+        ctx.save();
+        ctx.scale((cssW * dpr) / W, (cssH * dpr) / H);
+
+        const bg = getCssVar("--bg");
+        const card = getCssVar("--card");
+        const card2 = getCssVar("--card-2");
+        const border = getCssVar("--border");
+        const text = getCssVar("--text");
+        const muted = getCssVar("--muted");
+        const primary = getCssVar("--primary");
+        const green = getCssVar("--green");
+        const amber = getCssVar("--amber");
+        const red = getCssVar("--red");
+        const purple = getCssVar("--purple");
+
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+        state.hitboxes = [];
+
+        // --- Zone Boxes (Edge Tier VM-1 & Core Tier VM-2) ---
+        drawRoundRect(ctx, 12, 16, 170, 398, 12, "rgba(56,189,248,0.04)", border, 1);
+        ctx.fillStyle = muted; ctx.font = "700 11px " + getCssVar("--sans");
+        ctx.fillText("TẦNG CẢM BIẾN (TỦ VACCINE)", 20, 34);
+
+        // VM-1 box
+        drawRoundRect(ctx, 206, 16, 298, 398, 12, "rgba(34,197,94,0.04)", "#22c55e66", 1.3);
+        ctx.fillStyle = green; ctx.font = "700 11.5px " + getCssVar("--sans");
+        ctx.fillText("VM-1 AZURE EDGE (74.176.209.42)", 218, 34);
+        ctx.fillStyle = muted; ctx.font = "11px " + getCssVar("--mono");
+        ctx.fillText("NSG Mở: 1880, 1883, 1884, 8404", 218, 50);
+
+        // VM-2 box
+        drawRoundRect(ctx, 568, 16, 560, 398, 12, "rgba(56,189,248,0.05)", "#38bdf866", 1.3);
+        ctx.fillStyle = primary; ctx.font = "700 11.5px " + getCssVar("--sans");
+        ctx.fillText("VM-2 AZURE CORE (40.81.201.84) — NSG ĐÓNG KÍN CỔNG KAFKA 9092–9094", 580, 34);
+
+        // --- Wires ---
+        // Sensors -> HAProxy
+        state.sensors.forEach((s, i) => {
+          const ok = s.alive && s.wifiUp;
+          drawWire(ctx, rightOf(POS.sensors[i]), leftOf(POS.haproxy), ok, ok ? "#38bdf877" : red, true);
+        });
+        // HAProxy -> 2 Mosquitto
+        drawWire(ctx, rightOf(POS.haproxy), leftOf(POS.mqttHcm), state.mqttHcmUp && state.haproxySeesHcmUp, "#22c55e88", true);
+        drawWire(ctx, rightOf(POS.haproxy), leftOf(POS.mqttHn), state.mqttHnUp, "#22c55e88", true);
+
+        // 2 Mosquitto -> WAN Gate -> Bridge
+        const wanColor = state.wanUp && state.bridgeUp ? "#38bdf899" : red;
+        drawWire(ctx, rightOf(POS.mqttHcm), leftOf(POS.wanGate), state.wanUp && state.mqttHcmUp, wanColor, true);
+        drawWire(ctx, rightOf(POS.mqttHn), leftOf(POS.wanGate), state.wanUp && state.mqttHnUp, wanColor, true);
+        drawWire(ctx, rightOf(POS.wanGate), leftOf(POS.bridge), state.wanUp && state.bridgeUp, wanColor, true);
+
+        // Bridge -> 3 Kafka & DLQ
+        POS.kafka.forEach((kb, idx) => {
+          drawWire(ctx, rightOf(POS.bridge), leftOf(kb), state.bridgeUp && state.kafkaUp[idx] && countAliveKafka() >= 2, "#22c55e77", false);
+        });
+        drawWire(ctx, rightOf(POS.bridge), leftOf(POS.dlq), state.bridgeUp, "#a855f788", true);
+
+        // Kafka -> Consumers
+        [POS.alert1, POS.alert2, POS.storage, POS.audit].forEach((cb, ci) => {
+          const active = ci === 0 ? state.alert1Up : (ci === 1 ? state.alert2Up : (ci === 3 ? state.replayActive : true));
+          drawWire(ctx, rightOf(POS.kafka[Math.min(ci, 2)]), leftOf(cb), active && countAliveKafka() >= 1, ci === 3 ? "#38bdf888" : "#93a4c366", ci === 3);
+        });
+
+        // --- Draw Sensors ---
+        state.sensors.forEach((s, i) => {
+          const b = POS.sensors[i];
+          const stroke = !s.alive ? red : (!s.wifiUp ? amber : (s.temp > 8 || s.temp < 2 ? red : (s.temp >= 5.3 ? amber : green)));
+          drawRoundRect(ctx, b.x, b.y, b.w, b.h, 10, card, stroke, 1.8);
+          state.hitboxes.push({ ...b, tip: `Bấm để Cắt/Nối Wi-Fi ${s.label}`, onClick: () => toggleSensorWifi(i) });
+
+          // LED
+          ctx.fillStyle = stroke;
+          ctx.beginPath(); ctx.arc(b.x + 14, b.y + 18, 4.5, 0, Math.PI * 2); ctx.fill();
+
+          ctx.fillStyle = text; ctx.font = "700 12.5px " + getCssVar("--sans");
+          ctx.fillText(s.label + (i === 1 ? " (Vaccine)" : ""), b.x + 24, b.y + 22);
+
+          // Temperature readout
+          ctx.font = "700 16px " + getCssVar("--mono");
+          ctx.fillStyle = !s.alive ? red : (s.temp > 8 ? red : (s.temp >= 5.3 ? amber : green));
+          ctx.fillText(s.alive ? `${s.temp.toFixed(1)}°C` : "DEAD!", b.x + 12, b.y + 46);
+
+          // Status badge
+          ctx.font = "600 10.5px " + getCssVar("--mono");
+          ctx.fillStyle = !s.alive ? red : (!s.wifiUp ? amber : muted);
+          const stTxt = !s.alive ? "LWT OFFLINE" : (!s.wifiUp ? "MẤT WI-FI (ĐO TIẾP)" : `Seq #${s.seq}`);
+          ctx.fillText(stTxt, b.x + 12, b.y + 64);
+
+          // Local Flash Buffer Bar
+          const bufPct = Math.min(1, s.buffer.length / 12);
+          drawRoundRect(ctx, b.x + 10, b.y + 72, b.w - 20, 13, 4, bg, border, 1);
+          if (bufPct > 0) {
+            drawRoundRect(ctx, b.x + 10, b.y + 72, Math.max(8, (b.w - 20) * bufPct), 13, 4, amber, null);
+          }
+          ctx.fillStyle = s.buffer.length > 0 ? text : muted;
+          ctx.font = "600 9.5px " + getCssVar("--mono");
+          ctx.fillText(`Local Buffer: ${s.buffer.length}`, b.x + 16, b.y + 82);
+        });
+
+        // --- Draw HAProxy ---
+        {
+          const b = POS.haproxy;
+          drawRoundRect(ctx, b.x, b.y, b.w, b.h, 10, card, primary, 1.8);
+          ctx.fillStyle = primary; ctx.font = "700 12.5px " + getCssVar("--sans");
+          ctx.fillText("HAProxy LB", b.x + 18, b.y + 26);
+          ctx.fillStyle = muted; ctx.font = "11px " + getCssVar("--mono");
+          ctx.fillText(":1880 (TCP)", b.x + 18, b.y + 44);
+          ctx.fillText("leastconn", b.x + 22, b.y + 60);
+          const ratio = state.haproxySeesHcmUp && state.mqttHnUp ? "50% / 50%" : (state.haproxySeesHcmUp ? "100% HCM" : "100% HN");
+          drawRoundRect(ctx, b.x + 12, b.y + 72, b.w - 24, 24, 6, card2, border, 1);
+          ctx.fillStyle = state.haproxySeesHcmUp && state.mqttHnUp ? green : amber;
+          ctx.font = "700 11px " + getCssVar("--mono");
+          ctx.fillText(ratio, b.x + 24, b.y + 88);
+        }
+
+        // --- Draw 2 Mosquitto Brokers ---
+        [
+          { box: POS.mqttHcm, name: "Mosquitto HCM", port: ":1883", up: state.mqttHcmUp, q: state.mqttQueueHcm, click: () => toggleKillMqttHcm() },
+          { box: POS.mqttHn,  name: "Mosquitto HN",  port: ":1884", up: state.mqttHnUp,  q: state.mqttQueueHn,  click: () => { state.mqttHnUp = !state.mqttHnUp; syncButtons(); } }
+        ].forEach(m => {
+          const b = m.box;
+          const stroke = m.up ? (m.q.length > 0 ? amber : green) : red;
+          drawRoundRect(ctx, b.x, b.y, b.w, b.h, 10, card, stroke, 1.8);
+          state.hitboxes.push({ ...b, tip: `Bấm để Sập/Bật ${m.name}`, onClick: m.click });
+
+          ctx.fillStyle = stroke;
+          ctx.beginPath(); ctx.arc(b.x + 14, b.y + 18, 4.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = text; ctx.font = "700 12px " + getCssVar("--sans");
+          ctx.fillText(m.name, b.x + 24, b.y + 22);
+          ctx.fillStyle = muted; ctx.font = "11px " + getCssVar("--mono");
+          ctx.fillText(`${m.port} | ${m.up ? "UP" : "DOWN!"}`, b.x + 12, b.y + 42);
+          ctx.fillText("QoS 1 • LWT", b.x + 12, b.y + 58);
+
+          // Persistent Session Queue bar
+          const pct = Math.min(1, m.q.length / 14);
+          drawRoundRect(ctx, b.x + 10, b.y + 70, b.w - 20, 20, 5, bg, border, 1);
+          if (pct > 0) drawRoundRect(ctx, b.x + 10, b.y + 70, Math.max(8, (b.w - 20) * pct), 20, 5, amber, null);
+          ctx.fillStyle = m.q.length > 0 ? text : muted;
+          ctx.font = "600 10px " + getCssVar("--mono");
+          ctx.fillText(`Persist Q: ${m.q.length}`, b.x + 16, b.y + 84);
+        });
+
+        // --- Draw WAN / Firewall Gate ---
+        {
+          const b = POS.wanGate;
+          const up = state.wanUp;
+          drawRoundRect(ctx, b.x, b.y, b.w, b.h, 8, up ? card2 : "rgba(239,68,68,0.2)", up ? primary : red, 1.6);
+          state.hitboxes.push({ ...b, tip: "Bấm để Cắt/Nối mạng WAN giữa 2 VM", onClick: () => toggleWanOrBridge() });
+          ctx.fillStyle = up ? primary : red;
+          ctx.font = "700 11px " + getCssVar("--mono");
+          ctx.fillText("WAN", b.x + 11, b.y + 24);
+          ctx.font = "700 13px " + getCssVar("--sans");
+          ctx.fillText(up ? "🔗" : "✂️", b.x + 14, b.y + 46);
+        }
+
+        // --- Draw Bridge ---
+        {
+          const b = POS.bridge;
+          const up = state.bridgeUp;
+          drawRoundRect(ctx, b.x, b.y, b.w, b.h, 10, card, up ? primary : red, 1.8);
+          state.hitboxes.push({ ...b, tip: "Bấm để Tắt/Bật bridge.py", onClick: () => toggleWanOrBridge() });
+          ctx.fillStyle = up ? green : red;
+          ctx.beginPath(); ctx.arc(b.x + 14, b.y + 18, 4.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = text; ctx.font = "700 12.5px " + getCssVar("--sans");
+          ctx.fillText("bridge.py", b.x + 24, b.y + 22);
+          ctx.fillStyle = muted; ctx.font = "10.5px " + getCssVar("--mono");
+          ctx.fillText(up ? "clean_sess=False" : "STOPPED!", b.x + 10, b.y + 42);
+          ctx.fillText("Validate → DLQ", b.x + 10, b.y + 59);
+          ctx.fillStyle = state.usePartitionKey ? green : amber;
+          ctx.fillText(state.usePartitionKey ? "Key: device_id" : "Key: NONE (rand)", b.x + 10, b.y + 76);
+          ctx.fillStyle = muted;
+          ctx.fillText("acks=all • Idemp", b.x + 10, b.y + 96);
+        }
+
+        // --- Draw 3 Kafka Brokers ---
+        const aliveK = countAliveKafka();
+        POS.kafka.forEach((b, idx) => {
+          const up = state.kafkaUp[idx];
+          const quorumFail = aliveK < 2;
+          const stroke = !up ? red : (quorumFail ? amber : green);
+          drawRoundRect(ctx, b.x, b.y, b.w, b.h, 10, card, stroke, 1.8);
+          state.hitboxes.push({ ...b, tip: `Bấm để docker kill / start iot-kafka-${idx + 1}`, onClick: () => toggleKafkaBroker(idx) });
+
+          ctx.fillStyle = stroke;
+          ctx.beginPath(); ctx.arc(b.x + 14, b.y + 18, 4.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = text; ctx.font = "700 12px " + getCssVar("--sans");
+          ctx.fillText(`iot-kafka-${idx + 1}`, b.x + 24, b.y + 22);
+
+          ctx.fillStyle = up ? primary : red;
+          ctx.font = "700 10.5px " + getCssVar("--mono");
+          ctx.fillText(up ? `★ Leader P${idx} | ISR` : "KILLED (DOWN)", b.x + 12, b.y + 42);
+
+          // Lag queue bar for this partition
+          const pLag = state.kafkaPartitions[idx].length;
+          const pct = Math.min(1, pLag / 15);
+          drawRoundRect(ctx, b.x + 10, b.y + 52, b.w - 20, 16, 4, bg, border, 1);
+          if (pct > 0) drawRoundRect(ctx, b.x + 10, b.y + 52, Math.max(8, (b.w - 20) * pct), 16, 4, amber, null);
+          ctx.fillStyle = pLag > 0 ? text : muted;
+          ctx.font = "600 10px " + getCssVar("--mono");
+          ctx.fillText(`P${idx} Lag: ${pLag}`, b.x + 16, b.y + 64);
+        });
+
+        // --- Draw DLQ Box ---
+        {
+          const b = POS.dlq;
+          drawRoundRect(ctx, b.x, b.y, b.w, b.h, 10, card, purple, 1.6);
+          state.hitboxes.push({ ...b, tip: "Bấm để bắn thử 1 gói rác Poison Pill", onClick: () => triggerPoisonPill() });
+          ctx.fillStyle = purple; ctx.font = "700 11.5px " + getCssVar("--mono");
+          ctx.fillText("DLQ (Cách ly lỗi)", b.x + 10, b.y + 22);
+          ctx.fillStyle = muted; ctx.font = "10.5px " + getCssVar("--mono");
+          ctx.fillText("iot.temperature.dlq", b.x + 10, b.y + 39);
+          ctx.fillStyle = text; ctx.font = "700 11.5px " + getCssVar("--mono");
+          ctx.fillText(`Đã chặn: ${state.dlqCount} gói`, b.x + 10, b.y + 55);
+        }
+
+        // --- Draw Consumers ---
+        // Alert-1
+        {
+          const b = POS.alert1;
+          const owns = state.partitionOwners.map((o, i) => o === "Alert-1" ? `P${i}` : null).filter(Boolean).join(",");
+          const stroke = state.rebalanceTimer > 0 ? amber : green;
+          drawRoundRect(ctx, b.x, b.y, b.w, b.h, 10, card, stroke, 1.8);
+          ctx.fillStyle = stroke;
+          ctx.beginPath(); ctx.arc(b.x + 14, b.y + 18, 4.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = text; ctx.font = "700 12px " + getCssVar("--sans");
+          ctx.fillText("Alert-1 (alert-group)", b.x + 24, b.y + 22);
+          ctx.fillStyle = state.rebalanceTimer > 0 ? amber : primary;
+          ctx.font = "700 11px " + getCssVar("--mono");
+          ctx.fillText(state.rebalanceTimer > 0 ? "⏳ REBALANCING..." : `Giữ: [${owns || "—"}]`, b.x + 12, b.y + 42);
+          ctx.fillStyle = muted; ctx.font = "10.5px " + getCssVar("--sans");
+          ctx.fillText("Toán GDP 2–8°C + Z-Score + LWT", b.x + 12, b.y + 60);
+        }
+
+        // Alert-2 (clickable)
+        {
+          const b = POS.alert2;
+          const up = state.alert2Up;
+          const owns = state.partitionOwners.map((o, i) => o === "Alert-2" ? `P${i}` : null).filter(Boolean).join(",");
+          const stroke = !up ? red : (state.rebalanceTimer > 0 ? amber : green);
+          drawRoundRect(ctx, b.x, b.y, b.w, b.h, 10, card, stroke, 1.8);
+          state.hitboxes.push({ ...b, tip: "Bấm để Tắt/Bật Consumer Alert-2 (Test Rebalance)", onClick: () => toggleAlert2() });
+          ctx.fillStyle = stroke;
+          ctx.beginPath(); ctx.arc(b.x + 14, b.y + 18, 4.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = text; ctx.font = "700 12px " + getCssVar("--sans");
+          ctx.fillText("Alert-2 (alert-group)", b.x + 24, b.y + 22);
+          ctx.fillStyle = !up ? red : primary;
+          ctx.font = "700 11px " + getCssVar("--mono");
+          ctx.fillText(!up ? "OFFLINE (ĐÃ NGẮT)" : (state.rebalanceTimer > 0 ? "⏳ REBALANCING..." : `Giữ: [${owns || "—"}]`), b.x + 12, b.y + 42);
+          ctx.fillStyle = muted; ctx.font = "10.5px " + getCssVar("--sans");
+          ctx.fillText(state.slowConsumer ? "Chế độ xử lý chậm (Lag demo)" : "Chạy song song • Manual Commit", b.x + 12, b.y + 60);
+        }
+
+        // Storage Group
+        {
+          const b = POS.storage;
+          drawRoundRect(ctx, b.x, b.y, b.w, b.h, 10, card, primary, 1.6);
+          ctx.fillStyle = primary;
+          ctx.beginPath(); ctx.arc(b.x + 14, b.y + 18, 4.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = text; ctx.font = "700 12px " + getCssVar("--sans");
+          ctx.fillText("Storage (storage-group)", b.x + 24, b.y + 22);
+          ctx.fillStyle = muted; ctx.font = "10.5px " + getCssVar("--mono");
+          ctx.fillText("Đọc độc lập [P0, P1, P2]", b.x + 12, b.y + 41);
+          ctx.fillStyle = green; ctx.font = "700 11px " + getCssVar("--mono");
+          ctx.fillText(`Đã lưu JSONL: ${state.storageCount} bản ghi`, b.x + 12, b.y + 58);
+        }
+
+        // Audit Replay Group
+        {
+          const b = POS.audit;
+          const active = state.replayActive;
+          drawRoundRect(ctx, b.x, b.y, b.w, b.h, 10, card, active ? primary : border, active ? 1.8 : 1.2);
+          state.hitboxes.push({ ...b, tip: "Bấm để mở nhóm Audit đọc lại từ Offset 0", onClick: () => triggerReplay() });
+          ctx.fillStyle = active ? primary : muted;
+          ctx.font = "700 12px " + getCssVar("--sans");
+          ctx.fillText("Audit Replay (Group mới)", b.x + 12, b.y + 22);
+          ctx.fillStyle = muted; ctx.font = "10.5px " + getCssVar("--mono");
+          ctx.fillText("MQTT mới: 0 tin cũ", b.x + 12, b.y + 42);
+          ctx.fillStyle = active ? green : primary;
+          ctx.font = "700 11px " + getCssVar("--mono");
+          ctx.fillText(active ? `Kafka Replay: ${state.replayProgress} tin!` : "Bấm để test --from-beginning", b.x + 12, b.y + 62);
+          ctx.fillStyle = muted; ctx.font = "10px " + getCssVar("--sans");
+          ctx.fillText("Kafka UI thật: :8080", b.x + 12, b.y + 77);
+        }
+
+        // --- Draw Flying Packets ---
+        state.packets.forEach(p => {
+          const ease = p.t;
+          const x = p.x1 + (p.x2 - p.x1) * ease;
+          const y = p.y1 + (p.y2 - p.y1) * ease;
+          ctx.save();
+          ctx.fillStyle = p.color;
+          ctx.shadowColor = p.color;
+          ctx.shadowBlur = 8;
+          ctx.beginPath();
+          ctx.arc(x, y, p.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          if (p.label) {
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "700 9px " + getCssVar("--mono");
+            const tw = ctx.measureText(p.label).width;
+            drawRoundRect(ctx, x - tw / 2 - 4, y - p.radius - 15, tw + 8, 13, 3, "rgba(15,23,42,0.88)", p.color, 1);
+            ctx.fillText(p.label, x - tw / 2, y - p.radius - 5);
+          }
+          ctx.restore();
+        });
+
+        // --- Hover Tooltip ---
+        if (state.hoveredHitbox) {
+          const hb = state.hoveredHitbox;
+          ctx.save();
+          ctx.font = "600 11px " + getCssVar("--sans");
+          const tw = ctx.measureText(hb.tip).width;
+          const tx = Math.min(W - tw - 20, Math.max(10, hb.x));
+          const ty = Math.max(12, hb.y - 24);
+          drawRoundRect(ctx, tx, ty, tw + 16, 20, 5, "#0f172a", primary, 1);
+          ctx.fillStyle = "#f8fafc";
+          ctx.fillText(hb.tip, tx + 8, ty + 14);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      function drawTempChart() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const cssW = chartCanvas.clientWidth || 420;
+        const cssH = 155;
+        if (chartCanvas.width !== Math.round(cssW * dpr) || chartCanvas.height !== Math.round(cssH * dpr)) {
+          chartCanvas.width = Math.round(cssW * dpr);
+          chartCanvas.height = Math.round(cssH * dpr);
+        }
+        chartCtx.save();
+        chartCtx.scale(dpr, dpr);
+
+        const bg = getCssVar("--bg");
+        const border = getCssVar("--border");
+        const muted = getCssVar("--muted");
+        const green = getCssVar("--green");
+        const amber = getCssVar("--amber");
+        const red = getCssVar("--red");
+        const primary = getCssVar("--primary");
+
+        chartCtx.fillStyle = bg;
+        chartCtx.fillRect(0, 0, cssW, cssH);
+
+        const padL = 34, padR = 12, padT = 14, padB = 20;
+        const plotW = cssW - padL - padR;
+        const plotH = cssH - padT - padB;
+        const minT = 0, maxT = 11;
+        const yOf = (t) => padT + plotH * (1 - (Math.max(minT, Math.min(maxT, t)) - minT) / (maxT - minT));
+
+        // GDP Safe Zone (2 - 8 C)
+        const y8 = yOf(8.0), y2 = yOf(2.0);
+        chartCtx.fillStyle = "rgba(34,197,94,0.09)";
+        chartCtx.fillRect(padL, y8, plotW, y2 - y8);
+
+        // Threshold lines
+        chartCtx.setLineDash([4, 4]);
+        chartCtx.strokeStyle = red; chartCtx.lineWidth = 1.2;
+        chartCtx.beginPath(); chartCtx.moveTo(padL, y8); chartCtx.lineTo(cssW - padR, y8); chartCtx.stroke();
+        chartCtx.strokeStyle = primary;
+        chartCtx.beginPath(); chartCtx.moveTo(padL, y2); chartCtx.lineTo(cssW - padR, y2); chartCtx.stroke();
+        chartCtx.setLineDash([]);
+
+        // Labels
+        chartCtx.fillStyle = red; chartCtx.font = "700 10px " + getCssVar("--mono");
+        chartCtx.fillText("8°C", 4, y8 + 3);
+        chartCtx.fillStyle = primary;
+        chartCtx.fillText("2°C", 4, y2 + 3);
+        chartCtx.fillStyle = muted;
+        chartCtx.fillText("GDP Safe (2–8°C)", padL + 6, y8 + 13);
+
+        // Plot curve
+        const pts = state.chartPoints;
+        if (pts.length > 1) {
+          chartCtx.beginPath();
+          pts.forEach((pt, i) => {
+            const x = padL + (i / (pts.length - 1)) * plotW;
+            const y = yOf(pt.t);
+            if (i === 0) chartCtx.moveTo(x, y); else chartCtx.lineTo(x, y);
+          });
+          chartCtx.strokeStyle = primary;
+          chartCtx.lineWidth = 2;
+          chartCtx.stroke();
+
+          pts.forEach((pt, i) => {
+            const x = padL + (i / (pts.length - 1)) * plotW;
+            const y = yOf(pt.t);
+            chartCtx.fillStyle = pt.sev === "CRITICAL" ? red : (pt.sev === "WARNING" ? amber : green);
+            chartCtx.beginPath();
+            chartCtx.arc(x, y, pt.sev === "NORMAL" ? 2.8 : 4.3, 0, Math.PI * 2);
+            chartCtx.fill();
+          });
+        }
+
+        chartCtx.restore();
+      }
+
+      // =====================================================================
+      // 9. UI SYNC & ANIMATION LOOP
+      // =====================================================================
+      function syncButtons() {
+        const s0 = state.sensors[0];
+        const bWifi = document.getElementById("actWifi");
+        bWifi.textContent = s0.wifiUp ? "📡 Cắt Wi-Fi Sensor 1" : "📡 Nối Wi-Fi Sensor 1";
+        bWifi.className = s0.wifiUp ? "" : "btn-warn";
+
+        const bKillS = document.getElementById("actKillSensor");
+        bKillS.textContent = s0.alive ? "💀 Cúp điện Sensor 1 (LWT)" : "🔌 Bật lại Sensor 1";
+        bKillS.className = s0.alive ? "" : "btn-danger";
+
+        const bMqtt = document.getElementById("actKillMqtt");
+        bMqtt.textContent = state.mqttHcmUp ? "🔥 Sập Mosquitto HCM" : "✅ Bật Mosquitto HCM";
+        bMqtt.className = state.mqttHcmUp ? "" : "btn-danger";
+
+        const bWan = document.getElementById("actCutWan");
+        bWan.textContent = state.wanUp ? "✂️ Cắt WAN / Tắt Bridge" : "🔗 Nối WAN & Bridge";
+        bWan.className = state.wanUp ? "" : "btn-warn";
+
+        const bK2 = document.getElementById("actKillK2");
+        bK2.textContent = state.kafkaUp[1] ? "💥 Kill Kafka-2" : "✅ Start Kafka-2";
+        bK2.className = state.kafkaUp[1] ? "" : "btn-danger";
+
+        const bK3 = document.getElementById("actKillK3");
+        bK3.textContent = state.kafkaUp[2] ? "☠️ Kill thêm Kafka-3" : "✅ Start Kafka-3";
+        bK3.className = state.kafkaUp[2] ? "" : "btn-danger";
+
+        const bA2 = document.getElementById("actKillAlert2");
+        bA2.textContent = state.alert2Up ? "🔌 Tắt Alert-2" : "✅ Bật Alert-2";
+        bA2.className = state.alert2Up ? "" : "btn-warn";
+
+        const bLeak = document.getElementById("actLeak");
+        bLeak.textContent = state.leakActive ? "❄️ Tắt rò khí lạnh" : "❄️ Rò khí lạnh Tủ 2";
+        bLeak.className = state.leakActive ? "btn-warn" : "";
+
+        const bKey = document.getElementById("actToggleKey");
+        bKey.textContent = state.usePartitionKey ? "🔑 Key: BẬT" : "🔓 Key: TẮT (Lệch!)";
+        bKey.className = state.usePartitionKey ? "btn-ok" : "btn-danger";
+
+        document.getElementById("keyStatusText").textContent = state.usePartitionKey
+          ? "Partition Key = device_id (Đúng thứ tự)"
+          : "TẮT KEY (Random) → Lệch thứ tự!";
+        document.getElementById("keyStatusText").style.color = state.usePartitionKey ? "var(--green)" : "var(--red)";
+
+        document.getElementById("bufModeLbl").textContent = state.localBufferEnabled ? "BẬT (QoS 1)" : "TẮT (QoS 0 — Mất tin!)";
+        document.getElementById("bufModeLbl").style.color = state.localBufferEnabled ? "var(--green)" : "var(--red)";
+
+        const aliveK = countAliveKafka();
+        const qLbl = document.getElementById("quorumLbl");
+        qLbl.textContent = aliveK >= 2 ? `${aliveK}/3 sống (ISR OK)` : `${aliveK}/3 sống (NGỪNG GHI!)`;
+        qLbl.style.color = aliveK === 3 ? "var(--green)" : (aliveK === 2 ? "var(--amber)" : "var(--red)");
+      }
+
+      function updateDomMetrics() {
+        const totalSensorBuf = state.sensors.reduce((a, s) => a + s.buffer.length, 0);
+        const totalMqttQ = state.mqttQueueHcm.length + state.mqttQueueHn.length;
+        const totalLag = state.kafkaPartitions.reduce((a, q) => a + q.length, 0);
+
+        document.getElementById("kpiMeasured").textContent = state.kpi.measured;
+        document.getElementById("kpiBuffered").textContent = totalSensorBuf + totalMqttQ;
+        document.getElementById("kpiKafka").textContent = state.kpi.kafka;
+        document.getElementById("kpiLag").textContent = totalLag;
+        document.getElementById("kpiDlq").textContent = state.kpi.dlq;
+        document.getElementById("kpiLoss").textContent = state.kpi.loss;
+        document.getElementById("kpiOoo").textContent = state.kpi.ooo;
+
+        // Partition owners & chips
+        [0, 1, 2].forEach(p => {
+          document.getElementById(`p${p}Owner`).textContent = state.rebalanceTimer > 0 ? "Rebal..." : state.partitionOwners[p];
+          const el = document.getElementById(`p${p}Chips`);
+          el.innerHTML = state.partitionRecentChips[p].map(c =>
+            `<span class="chip ${c.ooo ? "ooo" : (c.buf ? "buf" : "")}">${c.dev}#${c.seq}</span>`
+          ).join("");
+        });
+
+        // Math readout
+        const m = state.lastMath;
+        const mr = document.getElementById("mathReadout");
+        mr.textContent = `${m.temp.toFixed(1)}°C | Z=${m.z.toFixed(2)} | ΔT=${m.dt >= 0 ? "+" : ""}${m.dt.toFixed(2)}`;
+        mr.style.color = m.sev === "CRITICAL" ? "var(--red)" : (m.sev === "WARNING" ? "var(--amber)" : "var(--green)");
+
+        // Overall status pill
+        const pill = document.getElementById("stageHealthPill");
+        const aliveK = countAliveKafka();
+        if (aliveK < 2) {
+          pill.className = "status-pill pill-err";
+          pill.textContent = "Quorum lỗi (1/3 Kafka) • Ngừng ghi bảo toàn dữ liệu";
+        } else if (!state.wanUp || !state.mqttHcmUp || aliveK === 2 || state.sensors.some(s => !s.wifiUp || !s.alive)) {
+          pill.className = "status-pill pill-warn";
+          pill.textContent = `Đang chịu lỗi tự động • Đệm ${totalSensorBuf + totalMqttQ} gói • Loss=${state.kpi.loss}`;
+        } else if (m.sev === "CRITICAL") {
+          pill.className = "status-pill pill-err";
+          pill.textContent = `CẢNH BÁO ĐỎ GDP: HCM-02 = ${m.temp.toFixed(1)}°C!`;
+        } else if (m.sev === "WARNING") {
+          pill.className = "status-pill pill-warn";
+          pill.textContent = `Cảnh báo sớm Z-Score: HCM-02 = ${m.temp.toFixed(1)}°C`;
+        } else {
+          pill.className = "status-pill pill-ok";
+          pill.textContent = `Hệ thống khỏe mạnh • 3/3 Kafka • Loss=${state.kpi.loss}`;
+        }
+      }
+
+      let lastFrame = performance.now();
+      let sensorCursor = 0;
+
+      function loop(now) {
+        const rawDt = Math.min(0.08, (now - lastFrame) / 1000);
+        lastFrame = now;
+
+        if (state.running) {
+          const dt = rawDt * state.speed;
+          state.simTime += dt;
+
+          // HAProxy health check failover detection
+          if (!state.mqttHcmUp && state.haproxySeesHcmUp) {
+            state.mqttHcmHealthTimer -= dt;
+            if (state.mqttHcmHealthTimer <= 0) {
+              state.haproxySeesHcmUp = false;
+              addLog("HAPROXY", "t-warn", `⚡ HAProxy đánh dấu mosquitto-hcm DOWN → Chuyển 100% lưu lượng sang mosquitto-hn!`);
+              setBanner(`✅ <strong>HAProxy Failover hoàn tất!</strong> 100% lưu lượng cảm biến đã tự động chuyển sang <strong>Mosquitto-HN (:1884)</strong> — không gián đoạn.`);
+            }
+          }
+
+          // Sensor silent Wi-Fi timeout -> LWT
+          state.sensors.forEach(s => {
+            if (s.alive && !s.wifiUp && !s.lwtSent) {
+              s.offlineTimer += dt;
+              if (s.offlineTimer >= 3.2) {
+                s.lwtSent = true;
+                triggerLwtPacket(s);
+              }
+            }
+          });
+
+          // Consumer Rebalance timer
+          if (state.rebalanceTimer > 0) {
+            state.rebalanceTimer -= dt;
+            if (state.rebalanceTimer <= 0) {
+              state.rebalanceTimer = 0;
+              if (!state.alert2Up) {
+                state.partitionOwners = ["Alert-1", "Alert-1", "Alert-1"];
+                addLog("REBAL", "t-ok", `✅ Rebalance xong (~3.0s): Alert-1 đã tiếp quản toàn bộ [P0, P1, P2]!`);
+                setBanner(`✅ <strong>Rebalance hoàn tất!</strong> Alert-1 đang gánh đủ [P0, P1, P2], còn Storage Group vẫn chạy độc lập không hề bị ngắt.`);
+              } else {
+                state.partitionOwners = ["Alert-2", "Alert-2", "Alert-1"];
+                addLog("REBAL", "t-ok", `✅ Rebalance xong: Alert-2 giữ [P0, P1], Alert-1 giữ [P2].`);
+              }
+            }
+          }
+
+          // Periodic sensor emission
+          state.tickAccum += dt;
+          if (state.tickAccum >= 0.72) {
+            state.tickAccum = 0;
+            generateSensorReading(sensorCursor);
+            sensorCursor = (sensorCursor + 1) % 3;
+          }
+
+          // Consume from Kafka partitions
+          consumeStep(dt);
+
+          // Advance flying packets
+          const remaining = [];
+          for (const p of state.packets) {
+            p.t += dt / p.dur;
+            if (p.t >= 1) {
+              if (p.onArrive) p.onArrive();
+            } else {
+              remaining.push(p);
+            }
+          }
+          state.packets = remaining;
+        }
+
+        drawPipeline();
+        drawTempChart();
+        updateDomMetrics();
+        requestAnimationFrame(loop);
+      }
+
+      // =====================================================================
+      // 10. INIT SIDEBAR, CANVAS INTERACTION & BUTTONS
+      // =====================================================================
+      function renderSidebar() {
+        let lastCat = "";
+        let html = "";
+        USE_CASES.forEach(uc => {
+          if (uc.cat !== lastCat) {
+            lastCat = uc.cat;
+            html += `<div class="cat-label">${uc.cat}</div>`;
+          }
+          html += `
+            <button class="uc-btn" data-id="${uc.id}">
+              <div class="uc-head"><span class="uc-tag">${uc.code}</span><span>${uc.title}</span></div>
+              <div class="uc-sub">${uc.short}</div>
+            </button>
+          `;
+        });
+        elUcList.innerHTML = html;
+        elUcList.querySelectorAll(".uc-btn").forEach(btn => {
+          btn.addEventListener("click", () => selectUseCase(btn.dataset.id));
+        });
+      }
+
+      // Canvas mouse click & hover mapped to logical 1140x430 coords
+      function canvasPoint(ev) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: ((ev.clientX - rect.left) / rect.width) * W,
+          y: ((ev.clientY - rect.top) / rect.height) * H
+        };
+      }
+      canvas.addEventListener("mousemove", ev => {
+        const pt = canvasPoint(ev);
+        state.hoveredHitbox = state.hitboxes.find(h => pt.x >= h.x && pt.x <= h.x + h.w && pt.y >= h.y && pt.y <= h.y + h.h) || null;
+        canvas.style.cursor = state.hoveredHitbox ? "pointer" : "default";
+      });
+      canvas.addEventListener("mouseleave", () => { state.hoveredHitbox = null; });
+      canvas.addEventListener("click", ev => {
+        const pt = canvasPoint(ev);
+        const hit = state.hitboxes.find(h => pt.x >= h.x && pt.x <= h.x + h.w && pt.y >= h.y && pt.y <= h.y + h.h);
+        if (hit && hit.onClick) hit.onClick();
+      });
+
+      // Top controls
+      document.getElementById("btnPlayPause").onclick = () => {
+        state.running = !state.running;
+        document.getElementById("btnPlayPause").textContent = state.running ? "⏸ Tạm dừng" : "▶ Tiếp tục";
+      };
+      document.getElementById("selSpeed").onchange = (e) => { state.speed = parseFloat(e.target.value); };
+      document.getElementById("btnReset").onclick = () => { resetAllState(true); selectUseCase(state.ucId); };
+      document.getElementById("btnTheme").onclick = () => {
+        const html = document.documentElement;
+        const isDark = html.getAttribute("data-theme") === "dark";
+        html.setAttribute("data-theme", isDark ? "light" : "dark");
+        document.getElementById("btnTheme").textContent = isDark ? "🌙 Nền Tối" : "☀️ Nền Sáng";
+      };
+      document.getElementById("btnClearLog").onclick = () => { elLogList.innerHTML = ""; };
+
+      // Sandbox chaos buttons
+      document.getElementById("actWifi").onclick = () => toggleSensorWifi(0);
+      document.getElementById("actKillSensor").onclick = () => toggleKillSensor(0);
+      document.getElementById("actKillMqtt").onclick = () => toggleKillMqttHcm();
+      document.getElementById("actCutWan").onclick = () => toggleWanOrBridge();
+      document.getElementById("actBurst").onclick = () => triggerBurst(36);
+      document.getElementById("actKillK2").onclick = () => toggleKafkaBroker(1);
+      document.getElementById("actKillK3").onclick = () => toggleKafkaBroker(2);
+      document.getElementById("actKillAlert2").onclick = () => toggleAlert2();
+      document.getElementById("actPoison").onclick = () => triggerPoisonPill();
+      document.getElementById("actLeak").onclick = () => toggleColdLeak();
+      document.getElementById("actToggleKey").onclick = () => togglePartitionKey();
+      document.getElementById("actReplay").onclick = () => triggerReplay();
+
+      renderSidebar();
+      selectUseCase("uc01");
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

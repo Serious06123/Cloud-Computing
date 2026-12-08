@@ -1,0 +1,25 @@
+# Secrets & SSH private keys (NEVER commit!)
+*.pem
+*.key
+*.pub
+.env
+
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Runtime telemetry outputs
+*.jsonl
+evidence_results.json
+
+# Terraform local state
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+# OS files
+.DS_Store
+Thumbs.db

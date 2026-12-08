@@ -1,0 +1,53 @@
+# ==============================================================================
+# VM-1 (EDGE TIER): 2 MQTT Broker (Da chi nhanh HCM & HN) + HAProxy Load Balancer
+# Trien khai tren may ao Azure Edge (vm-edge-mqtt) trong cung VNet vnet-japaneast-1
+# ==============================================================================
+services:
+  mosquitto-hcm:
+    image: eclipse-mosquitto:2
+    container_name: iot-mosquitto-hcm
+    hostname: mosquitto-hcm
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/config/mosquitto-hcm.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_hcm_data:/mosquitto/data
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -t '$$SYS/broker/uptime' -C 1 -W 3 >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  mosquitto-hn:
+    image: eclipse-mosquitto:2
+    container_name: iot-mosquitto-hn
+    hostname: mosquitto-hn
+    ports:
+      - "1884:1883"
+    volumes:
+      - ./mosquitto/config/mosquitto-hn.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_hn_data:/mosquitto/data
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -t '$$SYS/broker/uptime' -C 1 -W 3 >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  haproxy-mqtt:
+    image: haproxy:2.9-alpine
+    container_name: iot-haproxy-mqtt
+    depends_on:
+      - mosquitto-hcm
+      - mosquitto-hn
+    ports:
+      - "1880:1880"   # Cong MQTT HA Load Balancer
+      - "8404:8404"   # Trang giam sat HAProxy Stats (/stats)
+    volumes:
+      - ./haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    restart: unless-stopped
+
+volumes:
+  mosquitto_hcm_data:
+  mosquitto_hn_data:
