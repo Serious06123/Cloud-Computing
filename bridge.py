@@ -13,6 +13,7 @@ Vai tro:
 import argparse
 import json
 import signal
+import ssl
 import time
 import paho.mqtt.client as mqtt
 from confluent_kafka import Producer
@@ -74,6 +75,10 @@ def main():
     parser.add_argument("--partitions", type=int, default=3, help="So Partition cho Topic nhiet do (mac dinh: 3)")
     parser.add_argument("--replication-factor", type=int, default=0, help="Replication Factor (0 = tu dong theo so broker, toi da 3)")
     parser.add_argument("--no-key", action="store_true", help="Tat Partition Key (dung de thi nghiem so sanh mat thu tu)")
+    parser.add_argument("--mqtt-user", default="", help="Tai khoan xac thuc MQTT (vd: bridge-core)")
+    parser.add_argument("--mqtt-pass", default="", help="Mat khau xac thuc MQTT")
+    parser.add_argument("--mqtt-tls", action="store_true", help="Bat ma hoa MQTTS (TLS 1.2/1.3)")
+    parser.add_argument("--mqtt-cafile", default="", help="Duong dan chung chi CA (ca.crt) khi bat TLS")
     args = parser.parse_args()
 
     signal.signal(signal.SIGINT, handle_signal)
@@ -189,6 +194,11 @@ def main():
         )
         c.on_connect = on_conn
         c.on_message = on_msg
+        if args.mqtt_user:
+            c.username_pw_set(args.mqtt_user, args.mqtt_pass)
+        if args.mqtt_tls or args.mqtt_cafile:
+            ca = args.mqtt_cafile if args.mqtt_cafile else None
+            c.tls_set(ca_certs=ca, cert_reqs=ssl.CERT_REQUIRED if ca else ssl.CERT_NONE, tls_version=ssl.PROTOCOL_TLS_CLIENT)
         c.reconnect_delay_set(min_delay=1, max_delay=10)
         c.connect(m_host, m_port, keepalive=30)
         c.loop_start()

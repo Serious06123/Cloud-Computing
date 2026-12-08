@@ -1,0 +1,28 @@
+# ==============================================================================
+# Mosquitto ACL (Access Control List) - Nguyen tac dac quyen toi thieu (Least Privilege)
+# - Moi tu vaccine CHI duoc phep GHI (write) vao dung topic cua chinh no, CAM DOC tu khac!
+# - Chi duy nhat bridge-core (VM-2) va bench-runner duoc doc toan bo luong iot/#
+# ==============================================================================
+
+# 1. Tai khoan Bridge tren VM-2 Core: doc & chuyen tiep tat ca du lieu IoT
+user bridge-core
+topic readwrite iot/#
+
+# 2. Tai khoan Benchmark tu dong
+user bench-runner
+topic readwrite iot/#
+
+# 3. Cam bien tu vaccine HCM-01: CHI duoc GHI vao dung topic cua HCM-01 (CAM subscribe/doc tu khac!)
+user hcm-fridge-01
+topic write iot/sensors/hcm-fridge-01/#
+topic write iot/site-hcm/sensors/hcm-fridge-01/#
+
+# 4. Cam bien tu vaccine HCM-02: CHI duoc GHI vao dung topic cua HCM-02
+user hcm-fridge-02
+topic write iot/sensors/hcm-fridge-02/#
+topic write iot/site-hcm/sensors/hcm-fridge-02/#
+
+# 5. Cam bien tu vaccine HN-01: CHI duoc GHI vao dung topic cua HN-01
+user hn-fridge-01
+topic write iot/sensors/hn-fridge-01/#
+topic write iot/site-hn/sensors/hn-fridge-01/#

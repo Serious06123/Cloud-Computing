@@ -1,7 +1,10 @@
-# Secrets & SSH private keys (NEVER commit!)
+# Secrets, TLS private keys & hashed passwords (NEVER commit!)
 *.pem
 *.key
 *.pub
+*.srl
+mosquitto/certs/*.crt
+mosquitto/config/passwd
 .env
 
 # Python virtual environments & caches

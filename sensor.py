@@ -12,6 +12,7 @@ import math
 import os
 import random
 import signal
+import ssl
 import threading
 import time
 import paho.mqtt.client as mqtt
@@ -35,6 +36,10 @@ def run_sensor(
     profile="industrial",
     site_id="site-hcm",
     drift=False,
+    mqtt_user="",
+    mqtt_pass="",
+    mqtt_tls=False,
+    mqtt_cafile="",
 ):
     topic_temp = f"iot/sensors/{device_id}/temp"
     topic_status = f"iot/sensors/{device_id}/status"
@@ -68,6 +73,11 @@ def run_sensor(
             print(f"[{device_id}] Loi ket noi MQTT, ma loi: {reason_code}")
 
     client.on_connect = on_connect
+    if mqtt_user:
+        client.username_pw_set(mqtt_user, mqtt_pass)
+    if mqtt_tls or mqtt_cafile:
+        ca = mqtt_cafile if mqtt_cafile else None
+        client.tls_set(ca_certs=ca, cert_reqs=ssl.CERT_REQUIRED if ca else ssl.CERT_NONE, tls_version=ssl.PROTOCOL_TLS_CLIENT)
     client.reconnect_delay_set(min_delay=1, max_delay=5)
     client.connect(broker_host, broker_port, keepalive=keepalive)
     client.loop_start()
@@ -136,6 +146,10 @@ def main():
     parser.add_argument("--spike-sensor", default=None, help="Ten cam bien muon bom nhiet do qua nguong")
     parser.add_argument("--spike-temp", type=float, default=86.5, help="Muc nhiet do qua nguong mo phong")
     parser.add_argument("--drift-sensor", default=None, help="Ten cam bien mo phong ro khi lanh tang nhiet dan (coldchain)")
+    parser.add_argument("--mqtt-user", default="", help="Tai khoan xac thuc MQTT (vd: hcm-fridge-01)")
+    parser.add_argument("--mqtt-pass", default="", help="Mat khau xac thuc MQTT")
+    parser.add_argument("--mqtt-tls", action="store_true", help="Bat ma hoa MQTTS (TLS 1.2/1.3)")
+    parser.add_argument("--mqtt-cafile", default="", help="Duong dan chung chi CA (ca.crt) khi bat TLS")
     args = parser.parse_args()
 
     signal.signal(signal.SIGINT, handle_sigint)
@@ -152,7 +166,11 @@ def main():
         is_drift = (dev_id == args.drift_sensor)
         t = threading.Thread(
             target=run_sensor,
-            args=(dev_id, args.broker, args.port, args.qos, args.keepalive, args.interval, s_temp, args.profile, args.site, is_drift),
+            args=(
+                dev_id, args.broker, args.port, args.qos, args.keepalive, args.interval,
+                s_temp, args.profile, args.site, is_drift,
+                args.mqtt_user, args.mqtt_pass, args.mqtt_tls, args.mqtt_cafile,
+            ),
             daemon=True,
         )
         t.start()

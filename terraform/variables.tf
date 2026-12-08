@@ -34,6 +34,12 @@ variable "allowed_ssh_cidr" {
   default     = "*"
 }
 
+variable "allowed_branch_cidrs" {
+  description = "Danh sach dai IP tinh cua cac chi nhanh kho lanh (HCM, HN) & VM-2 Core duoc phep vao MQTTS :8883"
+  type        = list(string)
+  default     = ["40.81.201.84/32"]
+}
+
 variable "auto_shutdown_time" {
   description = "Gio tu tat may moi ngay (HHMM, mui gio UTC+7) de toi uu chi phi"
   type        = string

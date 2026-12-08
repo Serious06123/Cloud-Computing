@@ -57,14 +57,26 @@ resource "azurerm_network_security_group" "nsg_edge" {
   }
 
   security_rule {
-    name                       = "Allow-MQTT-Edge-And-HAProxy"
+    name                       = "Allow-MQTTS-TLS-Branch-IPs"
     priority                   = 310
     direction                  = "Inbound"
     access                     = "Allow"
     protocol                   = "Tcp"
     source_port_range          = "*"
-    destination_port_ranges    = ["1880", "1883", "1884", "8404"]
-    source_address_prefix      = "*"
+    destination_port_ranges    = ["8883", "1880", "1883", "1884"]
+    source_address_prefixes    = var.allowed_branch_cidrs
+    destination_address_prefix = "*"
+  }
+
+  security_rule {
+    name                       = "Allow-HAProxy-Stats-Admin"
+    priority                   = 320
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "8404"
+    source_address_prefix      = var.allowed_ssh_cidr
     destination_address_prefix = "*"
   }
 }
