@@ -1,4 +1,4 @@
-name: CI - IoT MQTT Kafka Pipeline & IaC Validation
+name: CI - IoT MQTT Kafka Pipeline, Portal & IaC Validation
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
 
 jobs:
   python-tests:
-    name: Python Syntax & Unit Tests (DLQ + Math Anomaly + Multi-Broker)
+    name: Python Syntax & Unit Tests (Pipeline + Enterprise Portal)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,12 +17,59 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Compile check all Python modules
-        run: python -m py_compile anomaly_detector.py bridge.py consumer.py sensor.py web_lab.py benchmark_experiments.py security_audit_exp9.py
-      - name: Run unit tests
+        run: |
+          python -m py_compile anomaly_detector.py bridge.py consumer.py sensor.py web_lab.py benchmark_experiments.py security_audit_exp9.py enterprise_portal.py
+          python -m py_compile portal/__init__.py portal/database.py portal/auth.py portal/cloud_health.py portal/kafka_worker.py portal/app.py
+      - name: Run full unit test suite (SQLite WAL + WORM)
         run: python -m unittest discover -s tests -v
 
+  postgres-integration-tests:
+    name: PostgreSQL 16 WORM Triggers, Advisory Lock & RBAC Integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: coldchain
+          POSTGRES_PASSWORD: ci_postgres_password
+          POSTGRES_DB: coldchain_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run Enterprise Portal tests against live PostgreSQL 16
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://coldchain:ci_postgres_password@localhost:5432/coldchain_ci
+        run: python -m unittest tests/test_enterprise_portal.py -v
+
+  frontend-build:
+    name: React (Vite + Tailwind) Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: portal_ui/package-lock.json
+      - name: Install and build React SPA
+        working-directory: portal_ui
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
   docker-validation:
-    name: Validate Docker Compose (Single, Edge, HA 3-Broker) & Dockerfile
+    name: Validate Docker Compose (Single, Edge, HA 3-Broker + Portal) & Multi-Stage Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,8 +79,11 @@ jobs:
           docker compose -f docker-compose.edge.yml config -q
           docker compose -f docker-compose.ha.yml config -q
           docker compose -f docker-compose.allinone-ha.yml config -q
-      - name: Build Bridge/Pipeline Docker image
+      - name: Build Multi-Stage Enterprise Portal & Pipeline image
         run: docker build -t iot-mqtt-kafka-pipeline:ci .
+      - name: Smoke test container runtime (non-root iotuser, pg_dump v17, FastAPI import)
+        run: |
+          docker run --rm iot-mqtt-kafka-pipeline:ci sh -c "id && pg_dump --version && test -f /app/portal_ui/dist/index.html && python -c 'import portal.app; print(\"PORTAL_IMPORT_OK\")'"
 
   terraform-validation:
     name: Terraform IaC Format & Syntax Check

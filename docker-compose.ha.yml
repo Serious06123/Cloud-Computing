@@ -1,6 +1,10 @@
 # ==============================================================================
-# VM-2 (CORE TIER): Cum Apache Kafka 3.9.0 KRaft 3-Broker HA (RF=3, min.ISR=2) + Kafka UI
-# Toi uu JVM Heap (-Xmx384M/broker) de chay muot tren Azure Standard_B2als_v2 (4 GiB RAM)
+# VM-2 (CORE TIER): Kafka 3.9.0 KRaft 3-Broker HA (RF=3, min.ISR=2) + Kafka UI
+#                   + PostgreSQL 16 (WORM Triggers) + Enterprise Cold-Chain Portal (:8090)
+# Toi uu RAM tren Azure Standard_B2als_v2 (4 GiB RAM):
+#   - Kafka JVM Heap -Xmx384M/broker, Kafka UI -Xmx256M
+#   - PostgreSQL shared_buffers=64MB (mem_limit 256m, KHONG expose port 5432 ra Internet)
+#   - Enterprise Portal FastAPI+React (mem_limit 384m, Uvicorn --workers 1)
 # ==============================================================================
 x-kafka-common: &kafka-common
   image: apache/kafka:3.9.0
@@ -103,7 +107,98 @@ services:
       JAVA_OPTS: "-Xmx256M -Xms128M"
     restart: unless-stopped
 
+  postgres:
+    image: postgres:16-alpine
+    container_name: iot-postgres
+    hostname: postgres
+    mem_limit: 256m
+    shm_size: 64m
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=64MB"
+      - "-c"
+      - "work_mem=4MB"
+      - "-c"
+      - "max_connections=50"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-coldchain}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ColdChainDev2026!}
+      POSTGRES_DB: ${POSTGRES_DB:-coldchain_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-coldchain} -d ${POSTGRES_DB:-coldchain_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+
+  enterprise-portal:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: iot-enterprise-portal
+    hostname: enterprise-portal
+    mem_limit: 384m
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8090:8090"
+    environment:
+      PORTAL_HOST: "0.0.0.0"
+      PORTAL_PORT: "8090"
+      DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-coldchain}:${POSTGRES_PASSWORD:-ColdChainDev2026!}@postgres:5432/${POSTGRES_DB:-coldchain_db}"
+      KAFKA_BOOTSTRAP_SERVERS: "kafka-1:29092,kafka-2:29092,kafka-3:29092"
+      HAPROXY_STATS_URL: "${HAPROXY_STATS_URL:-http://74.176.209.42:8404/stats;csv}"
+      PORTAL_SECRET_KEY: "${PORTAL_SECRET_KEY:-}"
+      PORTAL_DEMO_HINTS: "${PORTAL_DEMO_HINTS:-true}"
+      COOKIE_SECURE: "${COOKIE_SECURE:-false}"
+      ALERT_WEBHOOK_URL: "${ALERT_WEBHOOK_URL:-}"
+      BACKUP_DIR: "/app/data/backups"
+    volumes:
+      - portal_backups:/app/data/backups
+    command: ["python", "enterprise_portal.py"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+  bridge:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: iot-mqtt-kafka-bridge
+    profiles: ["bridge"]
+    mem_limit: 128m
+    depends_on:
+      kafka-1:
+        condition: service_healthy
+    volumes:
+      - ./mosquitto/certs/ca.crt:/app/ca.crt:ro
+    command:
+      - "python"
+      - "bridge.py"
+      - "--mqtt-brokers"
+      - "${MQTT_EDGE_BROKERS:-site-hcm=74.176.209.42:1883,site-hn=74.176.209.42:1884}"
+      - "--mqtt-tls"
+      - "--mqtt-cafile"
+      - "/app/ca.crt"
+      - "--mqtt-user"
+      - "${MQTT_BRIDGE_USER:-bridge-core}"
+      - "--mqtt-pass"
+      - "${MQTT_BRIDGE_PASS:-}"
+      - "--kafka-broker"
+      - "kafka-1:29092,kafka-2:29092,kafka-3:29092"
+    restart: unless-stopped
+
 volumes:
   kafka1_data:
   kafka2_data:
   kafka3_data:
+  postgres_data:
+  portal_backups:

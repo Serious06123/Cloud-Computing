@@ -13,7 +13,17 @@ venv/
 __pycache__/
 *.py[cod]
 
-# Runtime telemetry outputs
+# Frontend build & dependencies
+portal_ui/node_modules/
+portal_ui/dist/
+
+# Runtime telemetry, DB & backup outputs
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sql.gz
+*.json.gz
 *.jsonl
 evidence_results.json
 
