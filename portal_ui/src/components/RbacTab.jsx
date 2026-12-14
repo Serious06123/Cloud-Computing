@@ -120,6 +120,13 @@ export default function RbacTab({ user, rbacMatrix, notify }) {
           </button>
           <button
             disabled={busy}
+            onClick={() => runUnauthorizedProbe("Xem nhật ký SSH Bot (SOC)", "/api/ops/ssh-bots", "GET")}
+            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-100 font-semibold flex items-center gap-1.5"
+          >
+            <Zap className="w-3.5 h-3.5 text-violet-400" /> Thử xem SOC SSH Log
+          </button>
+          <button
+            disabled={busy}
             onClick={() => runUnauthorizedProbe("Xóa Audit Log (WORM Test)", "/api/audit", "DELETE")}
             className="px-3 py-2 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-xs text-rose-200 font-semibold flex items-center gap-1.5"
           >

@@ -62,6 +62,7 @@ from portal.database import (
     verify_password,
 )
 from portal.kafka_worker import PortalKafkaWorker
+from portal.ops_runner import CloudOpsManager, parse_ssh_auth_logs
 
 BACKUP_FILENAME_RE = re.compile(r"^[A-Za-z0-9._-]+\.(sql\.gz|json\.gz)$")
 
@@ -98,6 +99,14 @@ class DemoInjectRequest(BaseModel):
     temp: float = 9.4
     node_name: str = "iot-kafka-2"
     node_up: bool = False
+
+
+class OpsRunScriptRequest(BaseModel):
+    script: Literal["exp9_security_audit", "unit_tests", "kafka_topic_offsets"]
+
+
+class OpsMqttTriggerRequest(BaseModel):
+    scenario: Literal["normal_batch", "overtemp_spike", "poison_pill_dlq", "lwt_disconnect"]
 
 
 class SSEEventBus:
@@ -224,6 +233,13 @@ def create_app(
         webhook_url=webhook_url,
         on_event=sse_bus.publish,
     )
+    ops_mgr = CloudOpsManager(
+        app_root=Path(__file__).resolve().parent.parent,
+        kafka_bootstrap=kafka_bs,
+        edge_host=os.getenv("MQTT_EDGE_HOST", "74.176.209.42"),
+        cafile=os.getenv("MQTT_CAFILE", "mosquitto/certs/ca.crt"),
+        host_log_dir=os.getenv("HOST_LOG_DIR", "/host_logs"),
+    )
 
     get_current_user, require_roles, enforce_site_scope = build_auth_dependencies(portal_db, auth_mgr)
 
@@ -236,6 +252,7 @@ def create_app(
         try:
             yield
         finally:
+            ops_mgr.stop_bridge()
             if start_workers:
                 kafka_worker.stop()
                 health_poller.stop()
@@ -256,6 +273,7 @@ def create_app(
     app.state.sse_bus = sse_bus
     app.state.health_poller = health_poller
     app.state.kafka_worker = kafka_worker
+    app.state.ops_mgr = ops_mgr
     app.state.demo_mode = is_demo
 
     @app.middleware("http")
@@ -912,6 +930,116 @@ def create_app(
 
         sse_bus.publish({"type": "audit", "site_id": SITE_ALL, "data": audit})
         return {"user": user_dict, "disconnected_sse_streams": disconnected_streams, "audit": audit}
+
+    # ------------------------------------------------------------------
+    # Cloud Ops & SOC Console (Admin Only, Strict Allowlist — ZERO Arbitrary Shell)
+    # ------------------------------------------------------------------
+    @app.get("/api/ops/ssh-bots", tags=["Cloud Ops & SOC"])
+    def api_ops_ssh_bots(
+        current_user: dict[str, Any] = Depends(require_roles(ROLE_ADMIN, action_label="SOC_SSH_BOT_LOGS")),
+    ):
+        return parse_ssh_auth_logs(ops_mgr.host_log_dir, max_recent=35)
+
+    @app.get("/api/ops/status", tags=["Cloud Ops & SOC"])
+    def api_ops_status(
+        current_user: dict[str, Any] = Depends(require_roles(ROLE_ADMIN, action_label="CLOUD_OPS_STATUS")),
+    ):
+        return {
+            "bridge": ops_mgr.get_bridge_status(),
+            "edge_host": ops_mgr.edge_host,
+            "host_log_dir_available": ops_mgr.host_log_dir.is_dir(),
+        }
+
+    @app.post("/api/ops/bridge/start", tags=["Cloud Ops & SOC"])
+    def api_ops_bridge_start(
+        request: Request,
+        current_user: dict[str, Any] = Depends(require_roles(ROLE_ADMIN, action_label="OPS_START_BRIDGE")),
+    ):
+        try:
+            res = ops_mgr.start_bridge()
+        except Exception as exc:
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
+        audit = portal_db.record_security_audit(
+            actor_username=current_user["username"],
+            actor_role=current_user["role"],
+            action="OPS_BRIDGE_STARTED",
+            target_type="service",
+            target_id="bridge.py",
+            site_id=SITE_ALL,
+            ip_address=client_ip(request),
+            details={"pid": res.get("pid"), "running": res.get("running")},
+        )
+        sse_bus.publish({"type": "audit", "site_id": SITE_ALL, "data": audit})
+        return {**res, "audit": audit}
+
+    @app.post("/api/ops/bridge/stop", tags=["Cloud Ops & SOC"])
+    def api_ops_bridge_stop(
+        request: Request,
+        current_user: dict[str, Any] = Depends(require_roles(ROLE_ADMIN, action_label="OPS_STOP_BRIDGE")),
+    ):
+        res = ops_mgr.stop_bridge()
+        audit = portal_db.record_security_audit(
+            actor_username=current_user["username"],
+            actor_role=current_user["role"],
+            action="OPS_BRIDGE_STOPPED",
+            target_type="service",
+            target_id="bridge.py",
+            site_id=SITE_ALL,
+            ip_address=client_ip(request),
+            details={"stopped": res.get("stopped")},
+        )
+        sse_bus.publish({"type": "audit", "site_id": SITE_ALL, "data": audit})
+        return {**res, "audit": audit}
+
+    @app.post("/api/ops/run", tags=["Cloud Ops & SOC"])
+    def api_ops_run_script(
+        body: OpsRunScriptRequest,
+        request: Request,
+        current_user: dict[str, Any] = Depends(require_roles(ROLE_ADMIN, action_label="OPS_RUN_SCRIPT")),
+    ):
+        try:
+            res = ops_mgr.run_allowlisted_script(body.script)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+        except Exception as exc:
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
+
+        audit = portal_db.record_security_audit(
+            actor_username=current_user["username"],
+            actor_role=current_user["role"],
+            action="OPS_SCRIPT_EXECUTED",
+            target_type="allowlisted_script",
+            target_id=body.script,
+            site_id=SITE_ALL,
+            ip_address=client_ip(request),
+            details={"exit_code": res["exit_code"], "elapsed_ms": res["elapsed_ms"]},
+        )
+        sse_bus.publish({"type": "audit", "site_id": SITE_ALL, "data": audit})
+        return {**res, "audit": audit}
+
+    @app.post("/api/ops/mqtt-trigger", tags=["Cloud Ops & SOC"])
+    def api_ops_mqtt_trigger(
+        body: OpsMqttTriggerRequest,
+        request: Request,
+        current_user: dict[str, Any] = Depends(require_roles(ROLE_ADMIN, action_label="OPS_MQTT_TRIGGER")),
+    ):
+        try:
+            res = ops_mgr.trigger_live_mqtt_scenario(body.scenario)
+        except Exception as exc:
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"MQTTS TLSv1.3 publish error: {exc}")
+
+        audit = portal_db.record_security_audit(
+            actor_username=current_user["username"],
+            actor_role=current_user["role"],
+            action="OPS_MQTT_LIVE_TRIGGER",
+            target_type="mqtt_edge",
+            target_id=body.scenario,
+            site_id=SITE_ALL,
+            ip_address=client_ip(request),
+            details={"elapsed_ms": res["elapsed_ms"], "bridge_running": res["bridge_running"]},
+        )
+        sse_bus.publish({"type": "audit", "site_id": SITE_ALL, "data": audit})
+        return {**res, "audit": audit}
 
     # ------------------------------------------------------------------
     # Offline Demo Injector (only active when --demo-mode is enabled)

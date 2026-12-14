@@ -33,11 +33,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY anomaly_detector.py bridge.py consumer.py sensor.py web_lab.py benchmark_experiments.py security_audit_exp9.py enterprise_portal.py ./
 COPY portal ./portal
+COPY tests/test_pipeline_logic.py ./tests/test_pipeline_logic.py
 COPY web_ui ./web_ui
 COPY --from=frontend-builder /ui/dist ./portal_ui/dist
 
 # Chay bang tai khoan non-root theo nguyen tac Least Privilege
-RUN mkdir -p /app/data/backups \
+RUN mkdir -p /app/data/backups /app/mosquitto/certs \
     && useradd --create-home --shell /bin/bash iotuser \
     && chown -R iotuser:iotuser /app
 

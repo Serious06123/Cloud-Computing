@@ -319,6 +319,12 @@ RBAC_PERMISSION_MATRIX = [
         "admin": "ĐƯỢC PHÉP (Cấm tự khóa)",
     },
     {
+        "capability": "Cloud Ops & SOC (Xem SSH Bot Log, chạy EXP-9, Bridge, MQTTS Test)",
+        "operator": "CẤM (HTTP 403)",
+        "qa": "CẤM (HTTP 403)",
+        "admin": "ĐỘC QUYỀN (Allowlist-only + Ghi Audit)",
+    },
+    {
         "capability": "Sửa / Xóa Telemetry lịch sử & Audit Log",
         "operator": "CẤM (403 + WORM Trigger)",
         "qa": "CẤM (403 + WORM Trigger)",

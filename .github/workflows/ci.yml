@@ -19,7 +19,7 @@ jobs:
       - name: Compile check all Python modules
         run: |
           python -m py_compile anomaly_detector.py bridge.py consumer.py sensor.py web_lab.py benchmark_experiments.py security_audit_exp9.py enterprise_portal.py
-          python -m py_compile portal/__init__.py portal/database.py portal/auth.py portal/cloud_health.py portal/kafka_worker.py portal/app.py
+          python -m py_compile portal/__init__.py portal/database.py portal/auth.py portal/cloud_health.py portal/kafka_worker.py portal/ops_runner.py portal/app.py
       - name: Run full unit test suite (SQLite WAL + WORM)
         run: python -m unittest discover -s tests -v
 

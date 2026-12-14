@@ -141,6 +141,8 @@ services:
     container_name: iot-enterprise-portal
     hostname: enterprise-portal
     mem_limit: 384m
+    group_add:
+      - "4"
     depends_on:
       postgres:
         condition: service_healthy
@@ -152,6 +154,9 @@ services:
       DATABASE_URL: "postgresql+psycopg://${POSTGRES_USER:-coldchain}:${POSTGRES_PASSWORD:-ColdChainDev2026!}@postgres:5432/${POSTGRES_DB:-coldchain_db}"
       KAFKA_BOOTSTRAP_SERVERS: "kafka-1:29092,kafka-2:29092,kafka-3:29092"
       HAPROXY_STATS_URL: "${HAPROXY_STATS_URL:-http://74.176.209.42:8404/stats;csv}"
+      MQTT_EDGE_HOST: "${MQTT_EDGE_HOST:-74.176.209.42}"
+      MQTT_CAFILE: "/app/mosquitto/certs/ca.crt"
+      HOST_LOG_DIR: "/host_logs"
       PORTAL_SECRET_KEY: "${PORTAL_SECRET_KEY:-}"
       PORTAL_DEMO_HINTS: "${PORTAL_DEMO_HINTS:-true}"
       COOKIE_SECURE: "${COOKIE_SECURE:-false}"
@@ -159,6 +164,8 @@ services:
       BACKUP_DIR: "/app/data/backups"
     volumes:
       - portal_backups:/app/data/backups
+      - ./mosquitto/certs:/app/mosquitto/certs:ro
+      - /var/log:/host_logs:ro
     command: ["python", "enterprise_portal.py"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/api/health', timeout=3)"]

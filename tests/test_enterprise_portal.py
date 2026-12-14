@@ -31,6 +31,7 @@ from portal import normalize_site_id
 from portal.app import SSEEventBus, create_app
 from portal.cloud_health import compute_ha_verdict, parse_haproxy_csv
 from portal.database import compute_mkt, sanitize_csv_cell
+from portal.ops_runner import parse_ssh_auth_logs
 
 
 class TestEnterprisePortalHelpers(unittest.TestCase):
@@ -90,6 +91,24 @@ class TestEnterprisePortalHelpers(unittest.TestCase):
         self.assertFalse(SSEEventBus._allowed_for_subscriber(sub_hcm, "telemetry", "site-hn"))
         self.assertFalse(SSEEventBus._allowed_for_subscriber(sub_hcm, "audit", "site-hcm"))
         self.assertTrue(SSEEventBus._allowed_for_subscriber(sub_qa, "audit", "site-hn"))
+
+    def test_ssh_auth_log_parser(self):
+        with tempfile.TemporaryDirectory() as td:
+            sample = (
+                "2026-12-14T10:00:01+00:00 vm sshd[101]: Invalid user admin from 185.220.101.1 port 51234\n"
+                "2026-12-14T10:00:02+00:00 vm sshd[101]: Connection closed by invalid user admin 185.220.101.1 port 51234 [preauth]\n"
+                "2026-12-14T10:00:05+00:00 vm sshd[102]: Failed password for root from 45.155.205.8 port 42211 ssh2\n"
+                "2026-12-14T10:01:00+00:00 vm sshd[103]: Accepted publickey for serious from 14.161.10.5 port 55112 ssh2\n"
+            )
+            with open(os.path.join(td, "auth.log"), "w", encoding="utf-8") as f:
+                f.write(sample)
+            parsed = parse_ssh_auth_logs(td)
+            self.assertTrue(parsed["available"])
+            self.assertEqual(parsed["total_blocked_attempts"], 3)
+            self.assertEqual(parsed["unique_attacker_ips"], 2)
+            self.assertEqual(parsed["accepted_publickey_logins"], 1)
+            self.assertEqual(parsed["accepted_password_logins"], 0)
+            self.assertEqual(parsed["top_ips"][0]["ip"], "185.220.101.1")
 
 
 class TestEnterprisePortalEndToEnd(unittest.TestCase):
@@ -344,6 +363,27 @@ class TestEnterprisePortalEndToEnd(unittest.TestCase):
         self.assertEqual(self.client.post(f"/api/users/{admin_user['id']}/toggle", headers=admin_h).status_code, 400)
         self.assertEqual(self.client.post(f"/api/users/{hn_user['id']}/toggle", headers=admin_h).status_code, 200)
         self.assertEqual(self.client.get("/api/dashboard", headers=hn_h).status_code, 401)
+
+    def test_ops_soc_admin_only_rbac_and_strict_allowlist(self):
+        hcm_h = self._bearer("operator_hcm", "HcmOps@2026!")
+        qa_h = self._bearer("qa_officer", "QaGdp@2026!")
+        admin_h = self._bearer("admin_ops", "AdminCloud@2026!")
+
+        # Operator & QA strictly blocked (403) from SOC SSH logs & script runner
+        self.assertEqual(self.client.get("/api/ops/ssh-bots", headers=hcm_h).status_code, 403)
+        self.assertEqual(self.client.get("/api/ops/ssh-bots", headers=qa_h).status_code, 403)
+        self.assertEqual(self.client.post("/api/ops/run", json={"script": "unit_tests"}, headers=qa_h).status_code, 403)
+
+        # Admin allowed to inspect SSH bots & run allowlisted unit_tests
+        r_ssh = self.client.get("/api/ops/ssh-bots", headers=admin_h)
+        self.assertEqual(r_ssh.status_code, 200)
+        r_ut = self.client.post("/api/ops/run", json={"script": "unit_tests"}, headers=admin_h)
+        self.assertEqual(r_ut.status_code, 200)
+        self.assertEqual(r_ut.json()["exit_code"], 0)
+
+        # Arbitrary / non-allowlisted command rejected by Pydantic validation (422)
+        r_bad = self.client.post("/api/ops/run", json={"script": "rm -rf /"}, headers=admin_h)
+        self.assertEqual(r_bad.status_code, 422)
 
 
 if __name__ == "__main__":

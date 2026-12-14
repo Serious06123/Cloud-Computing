@@ -6,6 +6,7 @@ import {
   LogOut,
   ShieldCheck,
   Snowflake,
+  Terminal,
   Users,
   Radio,
 } from "lucide-react";
@@ -15,6 +16,7 @@ import DashboardTab from "./components/DashboardTab";
 import IncidentsTab from "./components/IncidentsTab";
 import AuditBackupTab from "./components/AuditBackupTab";
 import RbacTab from "./components/RbacTab";
+import OpsSocTab from "./components/OpsSocTab";
 
 export default function App() {
   const [bootLoading, setBootLoading] = useState(true);
@@ -216,6 +218,9 @@ export default function App() {
     ...(user.role === "qa" || user.role === "admin"
       ? [{ id: "audit", label: "Immutable Audit & Backup", icon: ShieldCheck }]
       : []),
+    ...(user.role === "admin"
+      ? [{ id: "ops", label: "Cloud Ops & SOC", icon: Terminal }]
+      : []),
     { id: "rbac", label: "RBAC & Least Privilege", icon: Users },
   ];
 
@@ -312,6 +317,9 @@ export default function App() {
           <IncidentsTab user={user} incidents={incidents} onRefresh={loadOperationalData} notify={notify} />
         )}
         {activeTab === "audit" && <AuditBackupTab user={user} notify={notify} />}
+        {activeTab === "ops" && (
+          <OpsSocTab user={user} notify={notify} onRefreshDashboard={loadOperationalData} />
+        )}
         {activeTab === "rbac" && <RbacTab user={user} rbacMatrix={rbacMatrix} notify={notify} />}
       </main>
 
