@@ -1,60 +1,59 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { ShieldCheck, Lock, User, Snowflake, ArrowRight, AlertTriangle } from "lucide-react";
 import { apiRequest } from "../api";
 
-const DEMO_ACCOUNTS = [
+const ROLE_GUIDE = [
   {
     username: "operator_hcm",
-    password: "HcmOps@2026!",
     role: "OPERATOR",
     scope: "Chỉ TP.HCM",
-    desc: "Chỉ thấy tủ HCM, Ack & Quarantine HCM (403 với HN/QA/Audit)",
-    color: "border-sky-500/40 hover:border-sky-400 bg-sky-500/10",
+    desc: "Chỉ xem tủ HCM, xác nhận (Ack) & cách ly (Quarantine) sự cố HCM — bị chặn 403 với HN, QA, Audit & Backup.",
+    color: "border-sky-500/35 hover:border-sky-400 bg-sky-500/10",
     badge: "bg-sky-500/20 text-sky-300",
   },
   {
     username: "operator_hn",
-    password: "HnOps@2026!",
     role: "OPERATOR",
     scope: "Chỉ Hà Nội",
-    desc: "Chỉ thấy tủ HN, Ack & Quarantine HN (cô lập hoàn toàn HCM)",
-    color: "border-cyan-500/40 hover:border-cyan-400 bg-cyan-500/10",
+    desc: "Chỉ xem tủ HN, xác nhận (Ack) & cách ly (Quarantine) sự cố HN — cô lập hoàn toàn dữ liệu TP.HCM.",
+    color: "border-cyan-500/35 hover:border-cyan-400 bg-cyan-500/10",
     badge: "bg-cyan-500/20 text-cyan-300",
   },
   {
     username: "qa_officer",
-    password: "QaGdp@2026!",
     role: "QA / GDP",
     scope: "Toàn hệ thống",
-    desc: "Độc quyền duyệt Release/Reject + CAPA, Export GDP & Verify SHA-256",
-    color: "border-emerald-500/40 hover:border-emerald-400 bg-emerald-500/10",
+    desc: "Độc quyền phê duyệt Release/Reject + CAPA, xuất báo cáo GDP (CSV/JSON) và kiểm chứng chuỗi SHA-256.",
+    color: "border-emerald-500/35 hover:border-emerald-400 bg-emerald-500/10",
     badge: "bg-emerald-500/20 text-emerald-300",
   },
   {
     username: "admin_ops",
-    password: "AdminCloud@2026!",
     role: "CLOUD ADMIN",
     scope: "Toàn hệ thống",
-    desc: "Cloud HA, Maintenance, Backup PG, RBAC (bị chặn duyệt QA & xóa Log)",
-    color: "border-amber-500/40 hover:border-amber-400 bg-amber-500/10",
+    desc: "Quản trị Cloud HA, Maintenance Mode, Backup PostgreSQL, khóa tài khoản — bị chặn duyệt QA & cấm sửa/xóa Log.",
+    color: "border-amber-500/35 hover:border-amber-400 bg-amber-500/10",
     badge: "bg-amber-500/20 text-amber-300",
   },
 ];
 
 export default function LoginView({ demoHintsEnabled, onLoginSuccess }) {
-  const [username, setUsername] = useState("admin_ops");
-  const [password, setPassword] = useState("AdminCloud@2026!");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const passwordInputRef = useRef(null);
 
-  async function submitLogin(u, p) {
+  async function handleSubmit(e) {
+    e.preventDefault();
     setLoading(true);
     setError("");
     try {
       const data = await apiRequest("/api/auth/login", {
         method: "POST",
-        body: { username: u, password: p },
+        body: { username: username.trim(), password },
       });
+      setPassword("");
       onLoginSuccess(data.user);
     } catch (err) {
       setError(err.message || "Đăng nhập thất bại");
@@ -63,9 +62,13 @@ export default function LoginView({ demoHintsEnabled, onLoginSuccess }) {
     }
   }
 
-  function handleSubmit(e) {
-    e.preventDefault();
-    submitLogin(username, password);
+  function selectRoleUsername(uname) {
+    setUsername(uname);
+    setPassword("");
+    setError("");
+    if (passwordInputRef.current) {
+      passwordInputRef.current.focus();
+    }
   }
 
   return (
@@ -73,7 +76,7 @@ export default function LoginView({ demoHintsEnabled, onLoginSuccess }) {
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(56,189,248,0.14),_transparent_50%)]" />
 
       <div className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 relative z-10">
-        {/* Left Branding & Login Form */}
+        {/* Left Branding & Strict Login Form */}
         <div className="lg:col-span-6 bg-slate-900/90 border border-slate-800 rounded-2xl p-8 shadow-2xl">
           <div className="flex items-center gap-3 mb-6">
             <div className="w-11 h-11 rounded-xl bg-sky-500/15 border border-sky-500/40 flex items-center justify-center">
@@ -99,17 +102,19 @@ export default function LoginView({ demoHintsEnabled, onLoginSuccess }) {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4" autoComplete="off">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Tài khoản nhân viên</label>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">Tên đăng nhập</label>
               <div className="relative">
                 <User className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
                 <input
                   type="text"
+                  name="username"
+                  autoComplete="username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className="w-full pl-9 pr-3 py-2.5 bg-slate-950 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-sky-500"
-                  placeholder="operator_hcm / qa_officer / admin_ops"
+                  placeholder="Nhập tài khoản nhân viên..."
                   required
                 />
               </div>
@@ -119,11 +124,14 @@ export default function LoginView({ demoHintsEnabled, onLoginSuccess }) {
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
                 <input
+                  ref={passwordInputRef}
                   type="password"
+                  name="password"
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full pl-9 pr-3 py-2.5 bg-slate-950 border border-slate-700 rounded-lg text-sm text-white focus:outline-none focus:border-sky-500"
-                  placeholder="••••••••••••"
+                  placeholder="Nhập mật khẩu..."
                   required
                 />
               </div>
@@ -149,7 +157,7 @@ export default function LoginView({ demoHintsEnabled, onLoginSuccess }) {
           </div>
         </div>
 
-        {/* Right Quick-Switch Demo Accounts */}
+        {/* Right RBAC Policy Reference (ZERO passwords in client code) */}
         <div className="lg:col-span-6 bg-slate-900/70 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between">
           <div>
             <h2 className="text-sm font-semibold text-white uppercase tracking-wider mb-1">
@@ -157,21 +165,17 @@ export default function LoginView({ demoHintsEnabled, onLoginSuccess }) {
             </h2>
             <p className="text-xs text-slate-400 mb-4">
               {demoHintsEnabled
-                ? "Bấm vào bất kỳ vai trò nào bên dưới để điền nhanh & đăng nhập kiểm thử phân quyền ngay:"
-                : "Mỗi vai trò bị khóa quyền chặt tại cả FastAPI Backend lẫn giao diện."}
+                ? "Mỗi nhân viên chỉ có quyền đúng chức năng và chi nhánh được cấp (bấm vào vai trò để điền tên tài khoản, mật khẩu phải tự nhập):"
+                : "Mỗi tài khoản bị khóa chặt theo vai trò và phạm vi chi nhánh tại FastAPI Backend."}
             </p>
             <div className="space-y-3">
-              {DEMO_ACCOUNTS.map((acc) => (
+              {ROLE_GUIDE.map((acc) => (
                 <button
                   key={acc.username}
                   type="button"
                   disabled={!demoHintsEnabled || loading}
-                  onClick={() => {
-                    setUsername(acc.username);
-                    setPassword(acc.password);
-                    if (demoHintsEnabled) submitLogin(acc.username, acc.password);
-                  }}
-                  className={`w-full text-left p-3.5 rounded-xl border transition ${acc.color} disabled:opacity-60`}
+                  onClick={() => demoHintsEnabled && selectRoleUsername(acc.username)}
+                  className={`w-full text-left p-3.5 rounded-xl border transition ${acc.color} disabled:cursor-default`}
                 >
                   <div className="flex items-center justify-between mb-1">
                     <span className="font-mono text-sm font-semibold text-white">{acc.username}</span>
