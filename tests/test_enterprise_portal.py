@@ -391,6 +391,63 @@ class TestEnterprisePortalEndToEnd(unittest.TestCase):
         r_bad = self.client.post("/api/ops/run", json={"script": "rm -rf /"}, headers=admin_h)
         self.assertEqual(r_bad.status_code, 422)
 
+    def test_admin_iam_create_update_user_and_least_privilege_guard(self):
+        hcm_h = self._bearer("operator_hcm", "HcmOps@2026!")
+        admin_h = self._bearer("admin_ops", "AdminCloud@2026!")
+
+        # Non-admin blocked (403)
+        self.assertEqual(
+            self.client.post(
+                "/api/users",
+                json={"username": "new_op", "display_name": "New Op", "password": "StrongPass@2026!", "role": "operator", "site_scope": "site-hcm"},
+                headers=hcm_h,
+            ).status_code,
+            403,
+        )
+
+        # Operator with site_scope=ALL rejected (400 Least Privilege)
+        self.assertEqual(
+            self.client.post(
+                "/api/users",
+                json={"username": "bad_op", "display_name": "Bad Op", "password": "StrongPass@2026!", "role": "operator", "site_scope": "ALL"},
+                headers=admin_h,
+            ).status_code,
+            400,
+        )
+
+        # Create valid operator_hcm_02 (201) + duplicate rejected (409)
+        r_create = self.client.post(
+            "/api/users",
+            json={"username": "operator_hcm_02", "display_name": "Thủ kho ca đêm HCM", "password": "NightShift@2026!", "role": "operator", "site_scope": "site-hcm"},
+            headers=admin_h,
+        )
+        self.assertEqual(r_create.status_code, 201)
+        new_uid = r_create.json()["user"]["id"]
+        self.assertEqual(
+            self.client.post(
+                "/api/users",
+                json={"username": "operator_hcm_02", "display_name": "Dup", "password": "NightShift@2026!", "role": "operator", "site_scope": "site-hcm"},
+                headers=admin_h,
+            ).status_code,
+            409,
+        )
+
+        # New user logs in immediately and is strictly isolated to site-hcm
+        new_h = self._bearer("operator_hcm_02", "NightShift@2026!")
+        self.assertEqual(self.client.get("/api/telemetry?device_id=hn-fridge-01", headers=new_h).status_code, 403)
+
+        # Admin upgrades role to qa + resets password -> login with new password works
+        r_upd = self.client.patch(
+            f"/api/users/{new_uid}",
+            json={"role": "qa", "site_scope": "ALL", "new_password": "QaUpgraded@2026!"},
+            headers=admin_h,
+        )
+        self.assertEqual(r_upd.status_code, 200)
+        self.assertEqual(r_upd.json()["user"]["role"], "qa")
+        self.assertEqual(r_upd.json()["user"]["site_scope"], "ALL")
+        qa_new_h = self._bearer("operator_hcm_02", "QaUpgraded@2026!")
+        self.assertEqual(self.client.get("/api/telemetry?device_id=hn-fridge-01", headers=qa_new_h).status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

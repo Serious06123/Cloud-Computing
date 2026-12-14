@@ -58,6 +58,7 @@ from portal.database import (
     TelemetryReading,
     User,
     compute_mkt,
+    hash_password,
     utc_now_ts,
     verify_password,
 )
@@ -65,6 +66,7 @@ from portal.kafka_worker import PortalKafkaWorker
 from portal.ops_runner import CloudOpsManager, parse_ssh_auth_logs
 
 BACKUP_FILENAME_RE = re.compile(r"^[A-Za-z0-9._-]+\.(sql\.gz|json\.gz)$")
+USERNAME_RE = re.compile(r"^[a-z0-9._-]{3,32}$")
 
 
 class LoginRequest(BaseModel):
@@ -107,6 +109,21 @@ class OpsRunScriptRequest(BaseModel):
 
 class OpsMqttTriggerRequest(BaseModel):
     scenario: Literal["normal_batch", "overtemp_spike", "poison_pill_dlq", "lwt_disconnect"]
+
+
+class CreateUserRequest(BaseModel):
+    username: str = Field(..., min_length=3, max_length=32)
+    display_name: str = Field(..., min_length=2, max_length=120)
+    password: str = Field(..., min_length=8, max_length=128)
+    role: Literal["operator", "qa", "admin"]
+    site_scope: Literal["site-hcm", "site-hn", "ALL"] = "site-hcm"
+
+
+class UpdateUserRequest(BaseModel):
+    display_name: str | None = Field(default=None, min_length=2, max_length=120)
+    role: Literal["operator", "qa", "admin"] | None = None
+    site_scope: Literal["site-hcm", "site-hn", "ALL"] | None = None
+    new_password: str | None = Field(default=None, min_length=8, max_length=128)
 
 
 class SSEEventBus:
@@ -900,6 +917,126 @@ def create_app(
         with portal_db.read_session() as db:
             users = [u.to_public_dict() for u in db.scalars(select(User).order_by(User.id.asc()))]
         return {"users": users, "rbac_matrix": RBAC_PERMISSION_MATRIX}
+
+    @app.post("/api/users", status_code=status.HTTP_201_CREATED, tags=["RBAC Admin"])
+    def api_create_user(
+        body: CreateUserRequest,
+        request: Request,
+        current_user: dict[str, Any] = Depends(require_roles(ROLE_ADMIN, action_label="CREATE_USER")),
+    ):
+        uname = body.username.strip().lower()
+        if not USERNAME_RE.match(uname):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Tên đăng nhập chỉ gồm chữ thường, số, dấu chấm/gạch dưới/gạch nối (3–32 ký tự).",
+            )
+        resolved_scope = body.site_scope if body.role == ROLE_OPERATOR else SITE_ALL
+        if body.role == ROLE_OPERATOR and resolved_scope == SITE_ALL:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Least Privilege: Thủ kho (operator) phải gắn đúng 1 chi nhánh cụ thể (site-hcm hoặc site-hn).",
+            )
+
+        with portal_db.write_session() as db:
+            existing = db.scalar(select(User).where(User.username == uname))
+            if existing is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Tài khoản '{uname}' đã tồn tại trong hệ thống.",
+                )
+            new_user = User(
+                username=uname,
+                display_name=body.display_name.strip(),
+                role=body.role,
+                site_scope=resolved_scope,
+                password_hash=hash_password(body.password),
+                is_active=True,
+                created_at=utc_now_ts(),
+            )
+            db.add(new_user)
+            db.flush()
+            audit = portal_db.append_audit_log(
+                db,
+                actor_username=current_user["username"],
+                actor_role=current_user["role"],
+                action="USER_CREATED",
+                target_type="user",
+                target_id=new_user.username,
+                site_id=new_user.site_scope,
+                ip_address=client_ip(request),
+                details={
+                    "user_id": new_user.id,
+                    "display_name": new_user.display_name,
+                    "role": new_user.role,
+                    "site_scope": new_user.site_scope,
+                },
+            ).to_dict()
+            user_dict = new_user.to_public_dict()
+
+        sse_bus.publish({"type": "audit", "site_id": SITE_ALL, "data": audit})
+        return {"user": user_dict, "audit": audit}
+
+    @app.patch("/api/users/{user_id}", tags=["RBAC Admin"])
+    def api_update_user(
+        user_id: int,
+        body: UpdateUserRequest,
+        request: Request,
+        current_user: dict[str, Any] = Depends(require_roles(ROLE_ADMIN, action_label="UPDATE_USER")),
+    ):
+        with portal_db.write_session() as db:
+            target = db.get(User, user_id)
+            if not target:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+            new_role = body.role if body.role is not None else target.role
+            new_scope = body.site_scope if body.site_scope is not None else target.site_scope
+            if new_role != ROLE_OPERATOR:
+                new_scope = SITE_ALL
+            elif new_scope == SITE_ALL:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Least Privilege: Thủ kho (operator) phải gắn đúng 1 chi nhánh cụ thể (site-hcm hoặc site-hn).",
+                )
+
+            if target.role == ROLE_ADMIN and new_role != ROLE_ADMIN:
+                if int(current_user["id"]) == user_id:
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Không thể tự hạ quyền tài khoản Admin đang đăng nhập.")
+                active_admins = int(
+                    db.scalar(select(func.count(User.id)).where(User.role == ROLE_ADMIN, User.is_active.is_(True))) or 0
+                )
+                if active_admins <= 1:
+                    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Không thể hạ quyền Admin hoạt động cuối cùng.")
+
+            changed_security = (new_role != target.role) or (new_scope != target.site_scope) or bool(body.new_password)
+            if body.display_name is not None:
+                target.display_name = body.display_name.strip()
+            target.role = new_role
+            target.site_scope = new_scope
+            if body.new_password:
+                target.password_hash = hash_password(body.new_password)
+
+            audit = portal_db.append_audit_log(
+                db,
+                actor_username=current_user["username"],
+                actor_role=current_user["role"],
+                action="USER_UPDATED",
+                target_type="user",
+                target_id=target.username,
+                site_id=target.site_scope,
+                ip_address=client_ip(request),
+                details={
+                    "user_id": target.id,
+                    "display_name": target.display_name,
+                    "role": target.role,
+                    "site_scope": target.site_scope,
+                    "password_reset": bool(body.new_password),
+                },
+            ).to_dict()
+            user_dict = target.to_public_dict()
+
+        disconnected = sse_bus.disconnect_user(user_id) if changed_security else 0
+        sse_bus.publish({"type": "audit", "site_id": SITE_ALL, "data": audit})
+        return {"user": user_dict, "disconnected_sse_streams": disconnected, "audit": audit}
 
     @app.post("/api/users/{user_id}/toggle", tags=["RBAC Admin"])
     def api_toggle_user(
