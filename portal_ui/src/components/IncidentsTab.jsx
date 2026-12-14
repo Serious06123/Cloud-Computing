@@ -1,12 +1,12 @@
 import React, { useState } from "react";
-import { AlertTriangle, CheckCircle2, Lock, ShieldAlert, ClipboardCheck } from "lucide-react";
+import { Lock } from "lucide-react";
 import { apiRequest, fmtDateTime } from "../api";
 
-const STEPS = [
-  { key: "OPEN", label: "1. Alert Mở" },
-  { key: "ACKNOWLEDGED", label: "2. Operator Ack" },
-  { key: "QUARANTINED", label: "3. Cách ly (Quarantine)" },
-  { key: "CLOSED", label: "4. QA CAPA Đóng" },
+const WORKFLOW_STEPS = [
+  { key: "OPEN", label: "Bước 1: Cảnh báo mở" },
+  { key: "ACKNOWLEDGED", label: "Bước 2: Thủ kho tiếp nhận" },
+  { key: "QUARANTINED", label: "Bước 3: Cách ly lô hàng" },
+  { key: "CLOSED", label: "Bước 4: QA đóng CAPA" },
 ];
 
 function stepIndex(status) {
@@ -18,12 +18,12 @@ function stepIndex(status) {
 
 export default function IncidentsTab({ user, incidents, onRefresh, notify }) {
   const [selected, setSelected] = useState(null);
-  const [ackNote, setAckNote] = useState("Đã kiểm tra tủ tại kho, xác nhận nhiệt độ vượt ngưỡng, đang kích hoạt tủ dự phòng.");
+  const [ackNote, setAckNote] = useState("Đã kiểm tra tủ tại kho, xác nhận nhiệt độ vượt ngưỡng và kích hoạt tủ dự phòng.");
   const [lotCode, setLotCode] = useState("LOT-VAC-2026-A01");
-  const [quarNote, setQuarNote] = useState("Đã chuyển lô hàng sang khu cách ly vật lý & khóa xuất kho.");
+  const [quarNote, setQuarNote] = useState("Đã chuyển lô hàng sang khu cách ly vật lý và khóa xuất kho.");
   const [qaDecision, setQaDecision] = useState("RELEASE");
   const [capaRoot, setCapaRoot] = useState("Cửa tủ đóng không kín do gioăng cao su lão hóa làm nhiệt độ tăng dần.");
-  const [capaAction, setCapaAction] = useState("Thay gioăng cửa mới, kiểm tra MKT trong giới hạn ổn định của nhà sản xuất và bổ sung lịch bảo trì.");
+  const [capaAction, setCapaAction] = useState("Thay gioăng cửa mới, xác minh MKT trong giới hạn ổn định của nhà sản xuất và bổ sung lịch bảo trì.");
   const [busy, setBusy] = useState(false);
 
   const activeInc = selected ? incidents.find((i) => i.id === selected.id) || selected : incidents[0] || null;
@@ -43,311 +43,314 @@ export default function IncidentsTab({ user, incidents, onRefresh, notify }) {
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-      {/* Left: Incident Queue */}
-      <div className="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="text-base font-bold text-white">Hàng đợi Sự cố Chuỗi lạnh GDP</h2>
-            <p className="text-xs text-slate-400">
-              Quy trình tách biệt nhiệm vụ (SoD): Operator chi nhánh Ack/Quarantine → QA độc quyền ký duyệt Release/Reject + CAPA
-            </p>
-          </div>
-          <span className="text-xs font-mono px-2.5 py-1 rounded bg-slate-800 text-slate-300">
-            {incidents.length} sự cố
-          </span>
+    <div className="bg-white border border-[var(--border-hairline)] rounded-xl overflow-hidden">
+      <div className="px-6 py-5 border-b border-[var(--border-hairline)] flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-[-0.025em] text-[var(--ink-primary)]">
+            Quy trình xử lý sự cố chuỗi lạnh GDP và CAPA
+          </h1>
+          <p className="text-[15px] text-[var(--ink-muted)] mt-1">
+            Tách biệt nhiệm vụ nghiêm ngặt: Thủ kho chi nhánh tiếp nhận và cách ly lô hàng, chuyên viên QA độc quyền phê duyệt mở khóa hoặc hủy lô.
+          </p>
         </div>
-
-        {incidents.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500 border border-dashed border-slate-800 rounded-xl">
-            Không có sự cố nào trong phạm vi ({user.site_scope}). Hệ thống đang vận hành an toàn chuẩn GDP 2.0–8.0°C!
-          </div>
-        ) : (
-          <div className="space-y-2.5 max-h-[600px] overflow-y-auto pr-1">
-            {incidents.map((inc) => {
-              const isSelected = activeInc && activeInc.id === inc.id;
-              return (
-                <button
-                  key={inc.id}
-                  onClick={() => setSelected(inc)}
-                  className={`w-full text-left p-3.5 rounded-xl border transition ${
-                    isSelected
-                      ? "bg-sky-500/10 border-sky-500/60"
-                      : "bg-slate-950/60 border-slate-800 hover:border-slate-700"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs text-slate-400">#{inc.id}</span>
-                      <span className="font-mono font-bold text-sm text-white">{inc.device_id}</span>
-                      <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
-                        {inc.site_id}
-                      </span>
-                    </div>
-                    <span
-                      className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                        inc.severity === "P1_CRITICAL"
-                          ? "bg-rose-500/20 text-rose-300"
-                          : "bg-amber-500/20 text-amber-300"
-                      }`}
-                    >
-                      {inc.severity}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between text-xs text-slate-400 mt-1.5">
-                    <span>
-                      {inc.incident_type} • Peak:{" "}
-                      <strong className="text-slate-200">
-                        {inc.peak_temp != null ? `${inc.peak_temp}°C` : "LWT"}
-                      </strong>{" "}
-                      • MKT:{" "}
-                      <strong className="text-sky-300">
-                        {inc.mkt_celsius != null ? `${inc.mkt_celsius}°C` : "—"}
-                      </strong>
-                    </span>
-                    <StatusBadge status={inc.status} />
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
+        <span className="text-[13px] font-semibold tabular-nums text-[var(--ink-secondary)]">
+          Tổng cộng {incidents.length} sự cố trong phạm vi
+        </span>
       </div>
 
-      {/* Right: Selected Incident Detail & Role-Based Action Drawer */}
-      <div className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5">
-        {!activeInc ? (
-          <div className="text-sm text-slate-500 text-center py-12">Chọn một sự cố bên trái để xem chi tiết và xử lý.</div>
-        ) : (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-white">
-                Sự cố #{activeInc.id} — <span className="font-mono text-sky-300">{activeInc.device_id}</span>
-              </h3>
-              <StatusBadge status={activeInc.status} />
+      <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-hairline)]">
+        {/* Left Incident Queue */}
+        <div className="lg:col-span-6">
+          {incidents.length === 0 ? (
+            <div className="p-10 text-center text-[15px] text-[var(--ink-muted)]">
+              Chưa ghi nhận sự cố nào trong phạm vi ({user.site_scope}). Hệ thống đang duy trì an toàn nhiệt độ GDP.
             </div>
-
-            {/* 4-Step Pipeline Bar */}
-            <div className="grid grid-cols-4 gap-1.5">
-              {STEPS.map((st, idx) => {
-                const done = idx <= stepIndex(activeInc.status);
+          ) : (
+            <div className="divide-y divide-[var(--border-hairline)] max-h-[680px] overflow-y-auto">
+              {incidents.map((inc) => {
+                const isSelected = activeInc && activeInc.id === inc.id;
                 return (
-                  <div
-                    key={st.key}
-                    className={`p-2 rounded-lg text-center text-[11px] font-semibold border ${
-                      done
-                        ? "bg-sky-500/15 border-sky-500/40 text-sky-200"
-                        : "bg-slate-950 border-slate-800 text-slate-500"
+                  <button
+                    key={inc.id}
+                    type="button"
+                    onClick={() => setSelected(inc)}
+                    className={`w-full text-left px-6 py-4 clinical-transition ${
+                      isSelected ? "bg-[var(--accent-tint)]" : "hover:bg-[var(--bg-canvas)]"
                     }`}
                   >
-                    {st.label}
-                  </div>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <div className="font-bold text-[15px] text-[var(--ink-primary)]">
+                        #{inc.id} {inc.device_id}{" "}
+                        <span className="font-normal text-[13px] text-[var(--ink-muted)]">({inc.site_id})</span>
+                      </div>
+                      <span
+                        className={`text-[13px] font-bold ${
+                          inc.severity === "P1_CRITICAL" ? "text-[var(--danger)]" : "text-[var(--warn)]"
+                        }`}
+                      >
+                        {inc.severity}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-2 text-[13px] text-[var(--ink-secondary)] tabular-nums">
+                      <span>
+                        {inc.incident_type}, đỉnh {inc.peak_temp != null ? `${inc.peak_temp}°C` : "LWT"}, MKT{" "}
+                        {inc.mkt_celsius != null ? `${inc.mkt_celsius}°C` : "chưa tính"}
+                      </span>
+                      <StatusText status={inc.status} />
+                    </div>
+                  </button>
                 );
               })}
             </div>
+          )}
+        </div>
 
-            {/* Metrics Summary */}
-            <div className="grid grid-cols-2 gap-2.5 text-xs">
-              <InfoBox label="Loại sự cố" value={activeInc.incident_type} />
-              <InfoBox label="Thời điểm mở" value={fmtDateTime(activeInc.opened_at)} />
-              <InfoBox
-                label="Đỉnh nhiệt / MKT (USP <1079>)"
-                value={`${activeInc.peak_temp ?? "—"}°C / ${activeInc.mkt_celsius ?? "—"}°C`}
-              />
-              <InfoBox label="Mã lô cách ly" value={activeInc.quarantine_lot || "Chưa gắn mã lô"} />
+        {/* Right Detail & Workflow Actions */}
+        <div className="lg:col-span-6 p-6">
+          {!activeInc ? (
+            <div className="py-16 text-center text-[15px] text-[var(--ink-muted)]">
+              Chọn một sự cố ở danh sách bên trái để xem hồ sơ và thực hiện bước xử lý tiếp theo.
             </div>
-
-            {activeInc.ack_by && (
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs space-y-1">
-                <div className="text-sky-300 font-semibold">Operator Ack ({activeInc.ack_by})</div>
-                <div className="text-slate-300">{activeInc.ack_note}</div>
+          ) : (
+            <div className="space-y-6">
+              <div className="flex items-baseline justify-between gap-3 pb-4 border-b border-[var(--border-hairline)]">
+                <h2 className="text-xl font-bold text-[var(--ink-primary)]">
+                  Hồ sơ sự cố #{activeInc.id}: {activeInc.device_id}
+                </h2>
+                <StatusText status={activeInc.status} />
               </div>
-            )}
 
-            {activeInc.quarantined_by && (
-              <div className="p-3 rounded-xl bg-orange-500/10 border border-orange-500/30 text-xs space-y-1">
-                <div className="text-orange-300 font-semibold">
-                  Quarantined ({activeInc.quarantined_by}) — Lô: {activeInc.quarantine_lot}
-                </div>
-                <div className="text-slate-300">{activeInc.quarantine_note}</div>
-              </div>
-            )}
+              {/* Clean 4-Step Progress Bar */}
+              <ol className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {WORKFLOW_STEPS.map((st, idx) => {
+                  const done = idx <= stepIndex(activeInc.status);
+                  return (
+                    <li
+                      key={st.key}
+                      className={`pt-2 border-t-2 text-[13px] ${
+                        done
+                          ? "border-[var(--accent)] text-[var(--ink-primary)] font-semibold"
+                          : "border-[var(--border-hairline)] text-[var(--ink-muted)]"
+                      }`}
+                    >
+                      {st.label}
+                    </li>
+                  );
+                })}
+              </ol>
 
-            {activeInc.qa_by && (
-              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs space-y-1">
-                <div className="text-emerald-300 font-semibold flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" />
-                  QA Disposition: {activeInc.qa_decision} ({activeInc.qa_by})
-                </div>
-                <div className="text-slate-200"><strong>Root Cause:</strong> {activeInc.capa_root_cause}</div>
-                <div className="text-slate-200"><strong>CAPA Action:</strong> {activeInc.capa_action}</div>
-              </div>
-            )}
-
-            {/* Action Forms Based on Current Status & User Role */}
-            {activeInc.status === "OPEN" && user.role === "operator" && (
-              <div className="p-4 rounded-xl bg-slate-950 border border-sky-500/30 space-y-3">
-                <div className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4" /> Bước 1: Xác nhận tiếp nhận (Operator Ack)
-                </div>
-                <textarea
-                  rows={2}
-                  value={ackNote}
-                  onChange={(e) => setAckNote(e.target.value)}
-                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white"
-                />
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    doAction(`/api/incidents/${activeInc.id}/ack`, { note: ackNote }, `Đã Ack sự cố #${activeInc.id}`)
-                  }
-                  className="w-full py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold"
-                >
-                  Xác nhận tiếp nhận (Acknowledge)
-                </button>
-              </div>
-            )}
-
-            {(activeInc.status === "OPEN" || activeInc.status === "ACKNOWLEDGED") && user.role === "operator" && (
-              <div className="p-4 rounded-xl bg-slate-950 border border-orange-500/30 space-y-3">
-                <div className="text-xs font-bold text-orange-300 flex items-center gap-1.5">
-                  <ShieldAlert className="w-4 h-4" /> Bước 2: Cách ly lô hàng (Quarantine)
-                </div>
-                <input
-                  value={lotCode}
-                  onChange={(e) => setLotCode(e.target.value)}
-                  placeholder="Mã lô vaccine (vd: LOT-VAC-2026-A01)"
-                  className="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white font-mono"
-                />
-                <textarea
-                  rows={2}
-                  value={quarNote}
-                  onChange={(e) => setQuarNote(e.target.value)}
-                  className="w-full p-2.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white"
-                />
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    doAction(
-                      `/api/incidents/${activeInc.id}/quarantine`,
-                      { quarantine_lot: lotCode, note: quarNote },
-                      `Đã gắn cách ly lô ${lotCode} cho sự cố #${activeInc.id}`
-                    )
-                  }
-                  className="w-full py-2 rounded-lg bg-orange-500 hover:bg-orange-400 text-slate-950 text-xs font-bold"
-                >
-                  Khóa xuất & Cách ly lô hàng (Quarantine)
-                </button>
-              </div>
-            )}
-
-            {activeInc.status === "QUARANTINED" && user.role === "qa" && (
-              <div className="p-4 rounded-xl bg-slate-950 border border-emerald-500/30 space-y-3">
-                <div className="text-xs font-bold text-emerald-300 flex items-center gap-1.5">
-                  <ClipboardCheck className="w-4 h-4" /> Bước 3: Thẩm định QA & Đóng phiếu CAPA (Độc quyền QA)
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setQaDecision("RELEASE")}
-                    className={`py-2 rounded-lg text-xs font-bold border ${
-                      qaDecision === "RELEASE"
-                        ? "bg-emerald-500/25 border-emerald-400 text-emerald-200"
-                        : "bg-slate-900 border-slate-700 text-slate-400"
-                    }`}
-                  >
-                    RELEASE (Mở khóa)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setQaDecision("REJECT")}
-                    className={`py-2 rounded-lg text-xs font-bold border ${
-                      qaDecision === "REJECT"
-                        ? "bg-rose-500/25 border-rose-400 text-rose-200"
-                        : "bg-slate-900 border-slate-700 text-slate-400"
-                    }`}
-                  >
-                    REJECT (Hủy lô)
-                  </button>
+              {/* Key Incident Metrics */}
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-[13px] py-4 border-t border-b border-[var(--border-hairline)]">
+                <div>
+                  <dt className="text-[var(--ink-muted)]">Loại sự cố</dt>
+                  <dd className="font-semibold text-[var(--ink-primary)] mt-0.5">{activeInc.incident_type}</dd>
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">Nguyên nhân gốc (Root Cause ≥ 10 ký tự)</label>
-                  <textarea
-                    rows={2}
-                    value={capaRoot}
-                    onChange={(e) => setCapaRoot(e.target.value)}
-                    className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white"
-                  />
+                  <dt className="text-[var(--ink-muted)]">Thời điểm phát hiện</dt>
+                  <dd className="font-semibold tabular-nums text-[var(--ink-primary)] mt-0.5">
+                    {fmtDateTime(activeInc.opened_at)}
+                  </dd>
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">Hành động CAPA (Khắc phục & Phòng ngừa ≥ 10 ký tự)</label>
+                  <dt className="text-[var(--ink-muted)]">Đỉnh nhiệt độ / MKT USP &lt;1079&gt;</dt>
+                  <dd className="font-semibold tabular-nums text-[var(--ink-primary)] mt-0.5">
+                    {activeInc.peak_temp ?? "N/A"}°C / {activeInc.mkt_celsius ?? "N/A"}°C
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[var(--ink-muted)]">Mã lô cách ly</dt>
+                  <dd className="font-semibold text-[var(--ink-primary)] mt-0.5">
+                    {activeInc.quarantine_lot || "Chưa gắn mã lô"}
+                  </dd>
+                </div>
+              </dl>
+
+              {/* Audit History of This Incident */}
+              {(activeInc.ack_by || activeInc.quarantined_by || activeInc.qa_by) && (
+                <div className="space-y-3 text-[13px] bg-[var(--bg-canvas)] rounded-lg p-4">
+                  {activeInc.ack_by && (
+                    <div>
+                      <span className="font-semibold text-[var(--accent)]">Tiếp nhận ({activeInc.ack_by}):</span>{" "}
+                      <span className="text-[var(--ink-secondary)]">{activeInc.ack_note}</span>
+                    </div>
+                  )}
+                  {activeInc.quarantined_by && (
+                    <div>
+                      <span className="font-semibold text-[var(--warn)]">
+                        Cách ly ({activeInc.quarantined_by}, lô {activeInc.quarantine_lot}):
+                      </span>{" "}
+                      <span className="text-[var(--ink-secondary)]">{activeInc.quarantine_note}</span>
+                    </div>
+                  )}
+                  {activeInc.qa_by && (
+                    <div className="pt-2 border-t border-[var(--border-hairline)] space-y-1">
+                      <div className="font-bold text-[var(--safe)]">
+                        Phán quyết QA ({activeInc.qa_by}): {activeInc.qa_decision}
+                      </div>
+                      <div className="text-[var(--ink-secondary)]">
+                        <strong>Nguyên nhân gốc:</strong> {activeInc.capa_root_cause}
+                      </div>
+                      <div className="text-[var(--ink-secondary)]">
+                        <strong>Hành động CAPA:</strong> {activeInc.capa_action}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Operator ACK Form */}
+              {activeInc.status === "OPEN" && user.role === "operator" && (
+                <div className="space-y-3 pt-2">
+                  <h3 className="text-[15px] font-bold text-[var(--ink-primary)]">Xác nhận tiếp nhận tại kho</h3>
                   <textarea
                     rows={2}
-                    value={capaAction}
-                    onChange={(e) => setCapaAction(e.target.value)}
-                    className="w-full p-2 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white"
+                    value={ackNote}
+                    onChange={(e) => setAckNote(e.target.value)}
+                    className="w-full p-3 bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-lg text-[14px] text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent)]"
                   />
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      doAction(`/api/incidents/${activeInc.id}/ack`, { note: ackNote }, `Đã tiếp nhận sự cố #${activeInc.id}.`)
+                    }
+                    className="px-4 py-2.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[14px] font-semibold clinical-transition"
+                  >
+                    Xác nhận tiếp nhận (Acknowledge)
+                  </button>
                 </div>
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    doAction(
-                      `/api/incidents/${activeInc.id}/qa-resolve`,
-                      { decision: qaDecision, capa_root_cause: capaRoot, capa_action: capaAction },
-                      `QA đã ký duyệt ${qaDecision} & đóng CAPA cho sự cố #${activeInc.id}`
-                    )
-                  }
-                  className="w-full py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold"
-                >
-                  Ký duyệt QA & Đóng phiếu CAPA
-                </button>
-              </div>
-            )}
+              )}
 
-            {/* Separation of Duties Explanation Banner */}
-            {activeInc.status === "QUARANTINED" && user.role !== "qa" && (
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-300 flex items-start gap-2">
-                <Lock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <span>
-                  <strong>Separation of Duties (SoD):</strong> Vai trò <code>{user.role}</code> không được phép phê duyệt mở khóa/hủy lô hàng. Hãy đăng nhập <code>qa_officer</code> để ký duyệt CAPA.
-                </span>
-              </div>
-            )}
-            {(activeInc.status === "OPEN" || activeInc.status === "ACKNOWLEDGED") && user.role !== "operator" && (
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-700 text-xs text-slate-300 flex items-start gap-2">
-                <Lock className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
-                <span>
-                  <strong>Separation of Duties (SoD):</strong> Bước Ack & Quarantine thuộc quyền Thủ kho chi nhánh (<code>operator_{activeInc.site_id === "site-hn" ? "hn" : "hcm"}</code>).
-                </span>
-              </div>
-            )}
-          </div>
-        )}
+              {/* Operator Quarantine Form */}
+              {(activeInc.status === "OPEN" || activeInc.status === "ACKNOWLEDGED") && user.role === "operator" && (
+                <div className="space-y-3 pt-4 border-t border-[var(--border-hairline)]">
+                  <h3 className="text-[15px] font-bold text-[var(--ink-primary)]">Cách ly lô hàng và khóa xuất kho</h3>
+                  <input
+                    value={lotCode}
+                    onChange={(e) => setLotCode(e.target.value)}
+                    placeholder="Mã lô vaccine (ví dụ LOT-VAC-2026-A01)"
+                    className="w-full px-3 py-2.5 bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-lg text-[14px] text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <textarea
+                    rows={2}
+                    value={quarNote}
+                    onChange={(e) => setQuarNote(e.target.value)}
+                    className="w-full p-3 bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-lg text-[14px] text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      doAction(
+                        `/api/incidents/${activeInc.id}/quarantine`,
+                        { quarantine_lot: lotCode, note: quarNote },
+                        `Đã gắn cách ly lô ${lotCode} cho sự cố #${activeInc.id}.`
+                      )
+                    }
+                    className="px-4 py-2.5 rounded-lg bg-[var(--warn)] hover:bg-amber-800 text-white text-[14px] font-semibold clinical-transition"
+                  >
+                    Khóa xuất và cách ly lô hàng
+                  </button>
+                </div>
+              )}
+
+              {/* QA Exclusive CAPA Form */}
+              {activeInc.status === "QUARANTINED" && user.role === "qa" && (
+                <div className="space-y-4 pt-2">
+                  <h3 className="text-[15px] font-bold text-[var(--ink-primary)]">
+                    Thẩm định chất lượng QA và đóng phiếu CAPA
+                  </h3>
+
+                  {/* Connected Segmented Decision Selector */}
+                  <div className="inline-flex rounded-lg bg-[var(--bg-subtle)] p-1 border border-[var(--border-hairline)]">
+                    <button
+                      type="button"
+                      onClick={() => setQaDecision("RELEASE")}
+                      className={`px-4 py-1.5 rounded-md text-[13px] font-semibold clinical-transition ${
+                        qaDecision === "RELEASE" ? "bg-white text-[var(--safe)] shadow-sm" : "text-[var(--ink-muted)]"
+                      }`}
+                    >
+                      Mở khóa xuất kho (Release)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQaDecision("REJECT")}
+                      className={`px-4 py-1.5 rounded-md text-[13px] font-semibold clinical-transition ${
+                        qaDecision === "REJECT" ? "bg-white text-[var(--danger)] shadow-sm" : "text-[var(--ink-muted)]"
+                      }`}
+                    >
+                      Hủy lô hàng (Reject)
+                    </button>
+                  </div>
+
+                  <div>
+                    <label className="block text-[13px] font-semibold text-[var(--ink-secondary)] mb-1">
+                      Nguyên nhân gốc (tối thiểu 10 ký tự)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={capaRoot}
+                      onChange={(e) => setCapaRoot(e.target.value)}
+                      className="w-full p-3 bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-lg text-[14px] text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent)]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[13px] font-semibold text-[var(--ink-secondary)] mb-1">
+                      Hành động khắc phục và phòng ngừa CAPA (tối thiểu 10 ký tự)
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={capaAction}
+                      onChange={(e) => setCapaAction(e.target.value)}
+                      className="w-full p-3 bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-lg text-[14px] text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent)]"
+                    />
+                  </div>
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      doAction(
+                        `/api/incidents/${activeInc.id}/qa-resolve`,
+                        { decision: qaDecision, capa_root_cause: capaRoot, capa_action: capaAction },
+                        `QA đã ký duyệt ${qaDecision} và đóng phiếu CAPA cho sự cố #${activeInc.id}.`
+                      )
+                    }
+                    className="px-5 py-2.5 rounded-lg bg-[var(--safe)] hover:bg-teal-800 text-white text-[14px] font-semibold clinical-transition"
+                  >
+                    Ký duyệt QA và đóng phiếu CAPA
+                  </button>
+                </div>
+              )}
+
+              {/* Separation of Duties Notice */}
+              {activeInc.status === "QUARANTINED" && user.role !== "qa" && (
+                <div className="p-4 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[13px] text-[var(--ink-secondary)] flex items-start gap-2.5">
+                  <Lock className="w-4 h-4 text-[var(--warn)] shrink-0 mt-0.5" />
+                  <span>
+                    Tách biệt nhiệm vụ (Separation of Duties): Vai trò <strong>{user.role}</strong> không có quyền mở khóa hoặc hủy lô hàng. Đăng nhập tài khoản <code>qa_officer</code> để ký duyệt CAPA.
+                  </span>
+                </div>
+              )}
+              {(activeInc.status === "OPEN" || activeInc.status === "ACKNOWLEDGED") && user.role !== "operator" && (
+                <div className="p-4 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] text-[13px] text-[var(--ink-secondary)] flex items-start gap-2.5">
+                  <Lock className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
+                  <span>
+                    Bước tiếp nhận và cách ly thuộc thẩm quyền thủ kho chi nhánh (<code>operator_{activeInc.site_id === "site-hn" ? "hn" : "hcm"}</code>).
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
-function StatusBadge({ status }) {
-  const styles = {
-    OPEN: "bg-rose-500/20 text-rose-300",
-    ACKNOWLEDGED: "bg-sky-500/20 text-sky-300",
-    QUARANTINED: "bg-orange-500/20 text-orange-300",
-    CLOSED_RELEASED: "bg-emerald-500/20 text-emerald-300",
-    CLOSED_REJECTED: "bg-purple-500/20 text-purple-300",
+function StatusText({ status }) {
+  const map = {
+    OPEN: "text-[var(--danger)]",
+    ACKNOWLEDGED: "text-[var(--accent)]",
+    QUARANTINED: "text-[var(--warn)]",
+    CLOSED_RELEASED: "text-[var(--safe)]",
+    CLOSED_REJECTED: "text-purple-700",
   };
-  return (
-    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${styles[status] || "bg-slate-800 text-slate-300"}`}>
-      {status}
-    </span>
-  );
-}
-
-function InfoBox({ label, value }) {
-  return (
-    <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800">
-      <div className="text-[11px] text-slate-500">{label}</div>
-      <div className="text-xs text-slate-100 font-semibold mt-0.5 break-all">{value}</div>
-    </div>
-  );
+  return <span className={`text-[13px] font-bold ${map[status] || "text-[var(--ink-muted)]"}`}>{status}</span>;
 }

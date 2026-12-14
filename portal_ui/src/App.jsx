@@ -1,15 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import {
-  Activity,
-  AlertOctagon,
-  ExternalLink,
-  LogOut,
-  ShieldCheck,
-  Snowflake,
-  Terminal,
-  Users,
-  Radio,
-} from "lucide-react";
+import { ExternalLink, LogOut } from "lucide-react";
 import { apiRequest } from "./api";
 import LoginView from "./components/LoginView";
 import DashboardTab from "./components/DashboardTab";
@@ -17,6 +7,12 @@ import IncidentsTab from "./components/IncidentsTab";
 import AuditBackupTab from "./components/AuditBackupTab";
 import RbacTab from "./components/RbacTab";
 import OpsSocTab from "./components/OpsSocTab";
+
+const ROLE_LABELS = {
+  operator: "Thủ kho vận hành",
+  qa: "Chuyên viên QA GDP",
+  admin: "Quản trị Cloud và SOC",
+};
 
 export default function App() {
   const [bootLoading, setBootLoading] = useState(true);
@@ -41,7 +37,7 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 4500);
+    const t = setTimeout(() => setToast(null), 4800);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -77,7 +73,6 @@ export default function App() {
     }
   }, [resetAllState]);
 
-  // Initial boot: check health + existing cookie session
   useEffect(() => {
     (async () => {
       try {
@@ -100,7 +95,6 @@ export default function App() {
     })();
   }, []);
 
-  // Load operational state + attach filtered SSE stream whenever logged-in user changes
   useEffect(() => {
     if (!user) return;
     loadOperationalData();
@@ -144,7 +138,7 @@ export default function App() {
           });
         }
       } catch {
-        // ignore malformed event
+        // ignore
       }
     });
 
@@ -162,7 +156,7 @@ export default function App() {
     });
 
     es.addEventListener("revoked", () => {
-      notify("Phiên đăng nhập đã bị thu hồi hoặc khóa bởi quản trị viên!", "error");
+      notify("Phiên đăng nhập đã bị thu hồi hoặc khóa bởi quản trị viên.", "error");
       resetAllState();
       setUser(null);
     });
@@ -182,7 +176,7 @@ export default function App() {
     } catch {
       // ignore
     }
-    notify(`Xin chào ${loggedUser.display_name} (${loggedUser.role} / ${loggedUser.site_scope})`, "success");
+    notify(`Đăng nhập thành công: ${loggedUser.display_name}`, "success");
   }
 
   async function handleLogout() {
@@ -193,13 +187,13 @@ export default function App() {
     }
     resetAllState();
     setUser(null);
-    notify("Đã đăng xuất an toàn và ngắt kết nối SSE.", "info");
+    notify("Đã đăng xuất an toàn và ngắt kết nối thời gian thực.", "info");
   }
 
   if (bootLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400 text-sm">
-        Đang kết nối Enterprise Cold-Chain Portal...
+      <div className="min-h-screen bg-[var(--bg-canvas)] flex items-center justify-center text-[15px] text-[var(--ink-muted)]">
+        Đang kết nối hệ thống ColdChain Portal...
       </div>
     );
   }
@@ -208,91 +202,88 @@ export default function App() {
     return <LoginView demoHintsEnabled={demoHintsEnabled} onLoginSuccess={handleLoginSuccess} />;
   }
 
+  const activeIncCount = dashboard?.kpis?.active_incidents ?? 0;
   const tabs = [
-    { id: "dashboard", label: "Live Dashboard & Cloud HA", icon: Activity },
-    {
-      id: "incidents",
-      label: `Sự cố GDP & CAPA (${dashboard?.kpis?.active_incidents ?? 0})`,
-      icon: AlertOctagon,
-    },
-    ...(user.role === "qa" || user.role === "admin"
-      ? [{ id: "audit", label: "Immutable Audit & Backup", icon: ShieldCheck }]
-      : []),
-    ...(user.role === "admin"
-      ? [{ id: "ops", label: "Cloud Ops & SOC", icon: Terminal }]
-      : []),
-    { id: "rbac", label: "RBAC & Least Privilege", icon: Users },
+    { id: "dashboard", label: "Tổng quan & Cloud HA" },
+    { id: "incidents", label: activeIncCount > 0 ? `Sự cố GDP (${activeIncCount})` : "Sự cố GDP" },
+    ...(user.role === "qa" || user.role === "admin" ? [{ id: "audit", label: "Kiểm toán & Sao lưu" }] : []),
+    ...(user.role === "admin" ? [{ id: "ops", label: "Vận hành & SOC" }] : []),
+    { id: "rbac", label: "Phân quyền" },
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-sky-500/15 border border-sky-500/40 flex items-center justify-center">
-              <Snowflake className="w-5 h-5 text-sky-400" />
-            </div>
-            <div>
-              <div className="font-bold text-sm text-white leading-tight">Cold-Chain Operations Portal</div>
-              <div className="text-[11px] text-slate-400">Azure 2-VM HA • MQTT TLSv1.3 • Kafka KRaft • PostgreSQL 16</div>
-            </div>
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)] flex flex-col">
+      {/* Single-line Compact Clinical Navigation Header */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[var(--border-hairline)]">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-6 min-w-0">
+            <span className="text-lg font-extrabold tracking-[-0.03em] text-[var(--ink-primary)] shrink-0">
+              ColdChain Portal
+            </span>
+            <nav className="hidden lg:flex items-center gap-1" aria-label="Điều hướng chính">
+              {tabs.map((t) => {
+                const active = activeTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => setActiveTab(t.id)}
+                    className={`px-3 py-2 text-[14px] rounded-md clinical-transition whitespace-nowrap ${
+                      active
+                        ? "font-semibold text-[var(--accent)] bg-[var(--accent-tint)]"
+                        : "font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </nav>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span
-              className={`hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full border ${
-                sseConnected
-                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                  : "bg-slate-800 border-slate-700 text-slate-400"
-              }`}
-            >
-              <Radio className="w-3 h-3" />
-              {sseConnected ? "SSE Live" : "Reconnecting"}
-            </span>
-
+          <div className="flex items-center gap-4 shrink-0">
             <a
               href="/docs"
               target="_blank"
               rel="noreferrer"
-              className="hidden md:inline-flex items-center gap-1 text-xs text-sky-400 hover:text-sky-300 px-2.5 py-1 rounded-lg bg-slate-800/80"
+              className="hidden md:inline-flex items-center gap-1 text-[13px] font-medium text-[var(--ink-muted)] hover:text-[var(--accent)] clinical-transition"
             >
-              Swagger /docs <ExternalLink className="w-3 h-3" />
+              API Docs <ExternalLink className="w-3.5 h-3.5" />
             </a>
 
-            <div className="text-right hidden sm:block">
-              <div className="text-xs font-semibold text-white">{user.username}</div>
-              <div className="text-[10px] font-mono text-sky-300 uppercase">
-                {user.role} • {user.site_scope}
+            <div className="hidden sm:flex items-center gap-2.5 pl-4 border-l border-[var(--border-hairline)]">
+              <div className="text-right leading-tight">
+                <div className="text-[13px] font-semibold text-[var(--ink-primary)]">{user.username}</div>
+                <div className="text-[13px] text-[var(--ink-muted)]">
+                  {ROLE_LABELS[user.role] || user.role} ({user.site_scope})
+                </div>
               </div>
             </div>
 
             <button
               onClick={handleLogout}
-              className="p-2 rounded-lg bg-slate-800 hover:bg-rose-500/20 hover:text-rose-300 text-slate-300 transition"
-              title="Đăng xuất & Đổi vai trò"
+              className="px-3 py-1.5 rounded-md border border-[var(--border-strong)] hover:border-[var(--danger)] hover:text-[var(--danger)] text-[13px] font-semibold text-[var(--ink-secondary)] flex items-center gap-1.5 clinical-transition"
+              title="Đăng xuất và đổi vai trò"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Đăng xuất</span>
             </button>
           </div>
         </div>
 
-        {/* Tab Strip */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto">
+        {/* Mobile / Tablet Compact Tab Strip */}
+        <div className="lg:hidden border-t border-[var(--border-hairline)] px-4 flex items-center gap-1 overflow-x-auto bg-white">
           {tabs.map((t) => {
-            const Icon = t.icon;
             const active = activeTab === t.id;
             return (
               <button
                 key={t.id}
                 onClick={() => setActiveTab(t.id)}
-                className={`px-4 py-2.5 text-xs font-semibold border-b-2 flex items-center gap-2 whitespace-nowrap transition ${
+                className={`px-3 py-2.5 text-[13px] border-b-2 whitespace-nowrap clinical-transition ${
                   active
-                    ? "border-sky-400 text-sky-300"
-                    : "border-transparent text-slate-400 hover:text-slate-200"
+                    ? "border-[var(--accent)] font-semibold text-[var(--accent)]"
+                    : "border-transparent font-medium text-[var(--ink-muted)]"
                 }`}
               >
-                <Icon className="w-4 h-4" />
                 {t.label}
               </button>
             );
@@ -300,14 +291,15 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1">
+      {/* Direct Operational Workspace (No Hero Filler) */}
+      <main className="max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-7 flex-1">
         {activeTab === "dashboard" && (
           <DashboardTab
             user={user}
             dashboard={dashboard}
             readings={readings}
             haStatus={haStatus}
+            sseConnected={sseConnected}
             demoMode={demoMode}
             onRefresh={loadOperationalData}
             notify={notify}
@@ -323,16 +315,27 @@ export default function App() {
         {activeTab === "rbac" && <RbacTab user={user} rbacMatrix={rbacMatrix} notify={notify} />}
       </main>
 
-      {/* Toast Banner */}
+      <footer className="border-t border-[var(--border-hairline)] bg-white py-4 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[1360px] mx-auto flex flex-wrap items-center justify-between gap-2 text-[13px] text-[var(--ink-muted)]">
+          <span>ColdChain Portal trên Microsoft Azure (2 VM Edge và Core).</span>
+          <span>
+            Kết nối thời gian thực:{" "}
+            <strong className={sseConnected ? "text-[var(--safe)]" : "text-[var(--warn)]"}>
+              {sseConnected ? "Đã đồng bộ SSE" : "Đang kết nối lại"}
+            </strong>
+          </span>
+        </div>
+      </footer>
+
       {toast && (
         <div className="fixed bottom-5 right-5 z-50 max-w-md">
           <div
-            className={`px-4 py-3 rounded-xl border shadow-2xl text-xs font-semibold ${
+            className={`px-4 py-3 rounded-lg border shadow-lg text-[13px] font-medium ${
               toast.type === "error"
-                ? "bg-rose-950/95 border-rose-500/50 text-rose-200"
+                ? "bg-[var(--danger-tint)] border-rose-300 text-[var(--danger)]"
                 : toast.type === "success"
-                ? "bg-emerald-950/95 border-emerald-500/50 text-emerald-200"
-                : "bg-slate-900/95 border-sky-500/50 text-sky-200"
+                ? "bg-[var(--safe-tint)] border-teal-300 text-[var(--safe)]"
+                : "bg-white border-[var(--border-strong)] text-[var(--ink-primary)]"
             }`}
           >
             {toast.message}

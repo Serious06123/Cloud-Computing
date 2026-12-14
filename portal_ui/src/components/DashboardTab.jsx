@@ -1,17 +1,5 @@
 import React, { useMemo, useState } from "react";
-import {
-  Activity,
-  AlertOctagon,
-  CheckCircle2,
-  Database,
-  Server,
-  ShieldAlert,
-  Thermometer,
-  Wrench,
-  Wifi,
-  WifiOff,
-  Zap,
-} from "lucide-react";
+import { CheckCircle2, Wrench } from "lucide-react";
 import {
   CartesianGrid,
   Legend,
@@ -27,37 +15,32 @@ import {
 import { apiRequest, fmtTime } from "../api";
 
 const DEVICE_COLORS = {
-  "hcm-fridge-01": "#38bdf8",
-  "hcm-fridge-02": "#a78bfa",
-  "hn-fridge-01": "#34d399",
+  "hcm-fridge-01": "#0f52ba",
+  "hcm-fridge-02": "#0f766e",
+  "hn-fridge-01": "#6d28d9",
 };
 
-function badgeHaVerdict(verdict) {
-  if (verdict === "HA_HEALTHY") {
-    return { cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40", label: "HA HEALTHY (FULL QUORUM)" };
-  }
-  if (verdict === "HA_DEGRADED_SURVIVING") {
-    return { cls: "bg-amber-500/15 text-amber-300 border-amber-500/40", label: "FAILOVER ACTIVE — 0% DATA LOSS" };
-  }
-  return { cls: "bg-rose-500/15 text-rose-300 border-rose-500/40", label: verdict || "HA CRITICAL" };
+function haVerdictText(verdict) {
+  if (verdict === "HA_HEALTHY") return { text: "Cụm HA khỏe mạnh (đủ Quorum)", cls: "text-[var(--safe)]" };
+  if (verdict === "HA_DEGRADED_SURVIVING")
+    return { text: "Đang chạy dự phòng Failover (0% mất gói)", cls: "text-[var(--warn)]" };
+  return { text: verdict || "Cảnh báo Quorum HA", cls: "text-[var(--danger)]" };
 }
 
 export default function DashboardTab({ user, dashboard, readings, haStatus, demoMode, onRefresh, notify }) {
   const [selectedDevice, setSelectedDevice] = useState("ALL");
   const [maintTarget, setMaintTarget] = useState(null);
-  const [maintReason, setMaintReason] = useState("Bảo trì định kỳ / hiệu chuẩn cảm biến");
+  const [maintReason, setMaintReason] = useState("Bảo trì định kỳ và hiệu chuẩn cảm biến");
   const [maintDuration, setMaintDuration] = useState(30);
   const [busy, setBusy] = useState(false);
 
   const devices = dashboard?.devices || [];
   const kpis = dashboard?.kpis || {};
   const ha = haStatus || dashboard?.ha_status || {};
-  const verdictMeta = badgeHaVerdict(ha.verdict);
+  const verdictMeta = haVerdictText(ha.verdict);
 
-  // Build Recharts timeline series
   const chartData = useMemo(() => {
-    const filtered =
-      selectedDevice === "ALL" ? readings : readings.filter((r) => r.device_id === selectedDevice);
+    const filtered = selectedDevice === "ALL" ? readings : readings.filter((r) => r.device_id === selectedDevice);
     const buckets = new Map();
     for (const r of filtered.slice(-150)) {
       const tsKey = Math.floor(r.ts || Date.now() / 1000);
@@ -87,8 +70,8 @@ export default function DashboardTab({ user, dashboard, readings, haStatus, demo
       });
       notify(
         enabled
-          ? `Đã bật Maintenance Mode cho ${device.device_id} (tạm chặn cảnh báo giả)`
-          : `Đã tắt Maintenance Mode cho ${device.device_id}`,
+          ? `Đã bật chế độ bảo trì cho ${device.device_id}. Hệ thống vẫn lưu nhiệt độ nhưng tạm chặn cảnh báo giả.`
+          : `Đã tắt chế độ bảo trì cho ${device.device_id}.`,
         "success"
       );
       setMaintTarget(null);
@@ -104,7 +87,7 @@ export default function DashboardTab({ user, dashboard, readings, haStatus, demo
     setBusy(true);
     try {
       await apiRequest("/api/demo/inject", { method: "POST", body: payload });
-      notify(`Demo Injector: ${label}`, "success");
+      notify(`Đã chạy mô phỏng: ${label}`, "success");
       onRefresh();
     } catch (err) {
       notify(err.message, "error");
@@ -114,279 +97,144 @@ export default function DashboardTab({ user, dashboard, readings, haStatus, demo
   }
 
   return (
-    <div className="space-y-6">
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <KpiCard
-          title="Thiết bị trong phạm vi"
-          value={`${kpis.online_devices ?? 0} / ${kpis.total_devices ?? 0}`}
-          sub={`Scope: ${user.site_scope}`}
-          icon={<Thermometer className="w-5 h-5 text-sky-400" />}
-        />
-        <KpiCard
-          title="Sự cố P1 Critical"
-          value={kpis.p1_critical ?? 0}
-          sub="Vượt ngưỡng GDP / LWT"
-          accent={(kpis.p1_critical ?? 0) > 0 ? "text-rose-400" : "text-emerald-400"}
-          icon={<AlertOctagon className="w-5 h-5 text-rose-400" />}
-        />
-        <KpiCard
-          title="Cảnh báo sớm P2"
-          value={kpis.p2_warning ?? 0}
-          sub="Z-Score / Thermal Drift"
-          accent={(kpis.p2_warning ?? 0) > 0 ? "text-amber-300" : "text-slate-200"}
-          icon={<Activity className="w-5 h-5 text-amber-400" />}
-        />
-        <KpiCard
-          title="Tủ đang Cách ly"
-          value={kpis.quarantined_devices ?? 0}
-          sub="Quarantine / Auto-Hold"
-          accent={(kpis.quarantined_devices ?? 0) > 0 ? "text-orange-300" : "text-emerald-400"}
-          icon={<ShieldAlert className="w-5 h-5 text-orange-400" />}
-        />
-        <KpiCard
-          title="Gói lỗi DLQ đã chặn"
-          value={kpis.dlq_blocked ?? 0}
-          sub="Poison Pill cách ly (0 crash)"
-          icon={<Zap className="w-5 h-5 text-violet-400" />}
-        />
-      </div>
-
-      {/* Cloud HA Topology Panel */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <div className="space-y-8">
+      {/* Opening Operational Ledger: Direct Title + 5-Column Metric Ledger (Zero Nested Card Cages) */}
+      <section className="bg-white border border-[var(--border-hairline)] rounded-xl overflow-hidden">
+        <div className="px-6 py-5 border-b border-[var(--border-hairline)] flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
-              <Server className="w-5 h-5 text-sky-400" />
-              Trạng thái Hạ tầng Cloud HA Thực tế (Azure 2-VM Topology)
-            </h2>
-            <p className="text-xs text-slate-400 mt-0.5">{ha.summary || "Đang đồng bộ trạng thái cụm..."}</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className={`text-xs font-bold px-3 py-1 rounded-full border ${verdictMeta.cls}`}>
-              {verdictMeta.label}
-            </span>
-            <span className="text-[11px] font-mono text-slate-500">
-              Cập nhật: {ha.last_checked_at ? fmtTime(ha.last_checked_at) : "—"}
-            </span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {/* VM-1 Edge HAProxy + Mosquitto */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-sky-400">
-                VM-1 Edge (74.176.209.42)
-              </span>
-              <StatusPill up={ha.edge?.status === "UP"} text={`HAProxy: ${ha.edge?.status || "—"}`} />
-            </div>
-            <div className="space-y-2">
-              {(ha.edge?.backends || []).map((b) => (
-                <div
-                  key={b.name}
-                  className="flex items-center justify-between p-2.5 rounded-lg bg-slate-900 border border-slate-800/80 text-xs"
-                >
-                  <div>
-                    <div className="font-mono font-semibold text-slate-100">{b.name}</div>
-                    <div className="text-[11px] text-slate-400">
-                      Check: {b.check_status || "—"} • Conn: {b.scur} (Tổng {b.stot})
-                    </div>
-                  </div>
-                  <StatusPill up={b.status === "UP"} text={b.status} />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* VM-2 Core Kafka 3-Broker KRaft */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-semibold uppercase tracking-wider text-violet-400">
-                VM-2 Core: Kafka 3-Broker KRaft
-              </span>
-              <span className="text-[11px] font-mono text-slate-400">RF=3 • min.ISR=2</span>
-            </div>
-            <div className="grid grid-cols-3 gap-2 mb-3">
-              {(ha.kafka?.brokers || []).map((b) => (
-                <div
-                  key={b.id}
-                  className={`p-2.5 rounded-lg border text-center ${
-                    b.status === "UP"
-                      ? "bg-emerald-500/10 border-emerald-500/30"
-                      : "bg-rose-500/15 border-rose-500/40"
-                  }`}
-                >
-                  <div className="font-mono text-xs font-bold text-white">kafka-{b.id}</div>
-                  <div
-                    className={`text-[11px] font-semibold mt-0.5 ${
-                      b.status === "UP" ? "text-emerald-300" : "text-rose-300"
-                    }`}
-                  >
-                    {b.status}
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="space-y-1 text-[11px]">
-              {(ha.kafka?.topics || []).map((t) => {
-                const minIsr = t.partitions?.length
-                  ? Math.min(...t.partitions.map((p) => p.isr_count))
-                  : 0;
-                return (
-                  <div key={t.topic} className="flex items-center justify-between text-slate-300 font-mono">
-                    <span className="truncate">{t.topic}</span>
-                    <span className={t.min_isr_ok ? "text-emerald-400" : "text-rose-400"}>
-                      {t.exists ? `P=${t.partition_count} ISR=${minIsr}/${t.replication_factor}` : "not created"}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* VM-2 Core PostgreSQL 16 WORM */}
-          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
-                  VM-2 Persistence & WORM DB
-                </span>
-                <StatusPill up={ha.database?.status === "UP"} text={ha.database?.status || "—"} />
-              </div>
-              <div className="space-y-2 text-xs">
-                <div className="flex justify-between p-2 rounded bg-slate-900">
-                  <span className="text-slate-400 flex items-center gap-1.5">
-                    <Database className="w-3.5 h-3.5 text-emerald-400" /> Engine
-                  </span>
-                  <span className="font-mono text-white font-semibold">{ha.database?.engine || "—"}</span>
-                </div>
-                <div className="flex justify-between p-2 rounded bg-slate-900">
-                  <span className="text-slate-400">WORM Triggers (UPD/DEL/TRUNC)</span>
-                  <span className={ha.database?.worm_triggers_active ? "text-emerald-400 font-semibold" : "text-rose-400"}>
-                    {ha.database?.worm_triggers_active ? "ACTIVE" : "INACTIVE"}
-                  </span>
-                </div>
-                <div className="flex justify-between p-2 rounded bg-slate-900">
-                  <span className="text-slate-400">Telemetry / Audit Records</span>
-                  <span className="font-mono text-slate-200">
-                    {ha.database?.telemetry_count ?? 0} / {ha.database?.audit_count ?? 0}
-                  </span>
-                </div>
-                <div className="flex justify-between p-2 rounded bg-slate-900">
-                  <span className="text-slate-400">DB Latency</span>
-                  <span className="font-mono text-sky-300">{ha.database?.latency_ms ?? "—"} ms</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Optional Local Offline Demo Controls */}
-        {demoMode && (user.role === "admin" || user.role === "operator") && (
-          <div className="mt-4 pt-3 border-t border-slate-800 flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-amber-300 font-semibold mr-2">Offline Demo Controls:</span>
-            <button
-              disabled={busy}
-              onClick={() =>
-                injectDemo(
-                  { event_kind: "temp", device_id: user.site_scope === "site-hn" ? "hn-fridge-01" : "hcm-fridge-01", temp: 9.6 },
-                  "Bơm quá nhiệt 9.6°C (P1 Critical)"
-                )
-              }
-              className="px-2.5 py-1 rounded bg-rose-500/20 border border-rose-500/40 text-rose-200 hover:bg-rose-500/30"
-            >
-              + Bơm quá nhiệt 9.6°C
-            </button>
-            <button
-              disabled={busy}
-              onClick={() =>
-                injectDemo(
-                  { event_kind: "lwt_offline", device_id: user.site_scope === "site-hn" ? "hn-fridge-01" : "hcm-fridge-01" },
-                  "Mô phỏng sập nguồn LWT OFFLINE"
-                )
-              }
-              className="px-2.5 py-1 rounded bg-orange-500/20 border border-orange-500/40 text-orange-200 hover:bg-orange-500/30"
-            >
-              + Rút nguồn (LWT)
-            </button>
-            {user.role === "admin" && (
-              <>
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    injectDemo({ event_kind: "node_toggle", node_name: "iot-kafka-2", node_up: false }, "Giả lập kill iot-kafka-2")
-                  }
-                  className="px-2.5 py-1 rounded bg-amber-500/20 border border-amber-500/40 text-amber-200 hover:bg-amber-500/30"
-                >
-                  Kill iot-kafka-2
-                </button>
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    injectDemo({ event_kind: "node_toggle", node_name: "iot-kafka-2", node_up: true }, "Khôi phục iot-kafka-2")
-                  }
-                  className="px-2.5 py-1 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-200 hover:bg-emerald-500/30"
-                >
-                  Restore iot-kafka-2
-                </button>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Live Temperature Chart */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <h2 className="text-base font-bold text-white">
-              Biểu đồ Nhiệt độ Chuỗi lạnh Thời gian thực (Vùng an toàn GDP: 2.0°C – 8.0°C)
-            </h2>
-            <p className="text-xs text-slate-400">
-              Dữ liệu streaming trực tiếp qua SSE từ cụm Kafka 3-Broker KRaft — tự lọc theo phạm vi quyền ({user.site_scope})
+            <h1 className="text-2xl font-extrabold tracking-[-0.025em] text-[var(--ink-primary)]">
+              Giám sát chuỗi lạnh và hạ tầng Cloud HA
+            </h1>
+            <p className="text-[15px] text-[var(--ink-muted)] mt-1">
+              Dữ liệu luồng thực tế theo phạm vi quyền truy cập ({user.site_scope}).
             </p>
           </div>
-          <select
-            value={selectedDevice}
-            onChange={(e) => setSelectedDevice(e.target.value)}
-            className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500"
-          >
-            <option value="ALL">Tất cả thiết bị được phép ({devices.length})</option>
-            {devices.map((d) => (
-              <option key={d.device_id} value={d.device_id}>
-                {d.device_id} ({d.site_id})
-              </option>
-            ))}
-          </select>
+          <div className={`text-[13px] font-bold ${verdictMeta.cls}`}>{verdictMeta.text}</div>
         </div>
 
-        <div className="h-80 w-full">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-hairline)]">
+          <MetricCell
+            label="Thiết bị trực tuyến"
+            value={`${kpis.online_devices ?? 0} / ${kpis.total_devices ?? 0}`}
+            note={`Phạm vi: ${user.site_scope}`}
+          />
+          <MetricCell
+            label="Sự cố nghiêm trọng P1"
+            value={kpis.p1_critical ?? 0}
+            note="Vượt ngưỡng GDP hoặc LWT"
+            tone={(kpis.p1_critical ?? 0) > 0 ? "text-[var(--danger)]" : "text-[var(--safe)]"}
+          />
+          <MetricCell
+            label="Cảnh báo sớm P2"
+            value={kpis.p2_warning ?? 0}
+            note="Rolling Z-Score và trôi nhiệt"
+            tone={(kpis.p2_warning ?? 0) > 0 ? "text-[var(--warn)]" : "text-[var(--ink-primary)]"}
+          />
+          <MetricCell
+            label="Tủ đang cách ly"
+            value={kpis.quarantined_devices ?? 0}
+            note="Khóa xuất kho chờ QA duyệt"
+            tone={(kpis.quarantined_devices ?? 0) > 0 ? "text-[var(--warn)]" : "text-[var(--safe)]"}
+          />
+          <MetricCell
+            label="Gói lỗi DLQ đã chặn"
+            value={kpis.dlq_blocked ?? 0}
+            note="Cách ly Poison Pill, 0 crash"
+          />
+        </div>
+      </section>
+
+      {/* Real-Time Temperature Telemetry Chart */}
+      <section className="bg-white border border-[var(--border-hairline)] rounded-xl p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[var(--border-hairline)]">
+          <div>
+            <h2 className="text-xl font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
+              Biểu đồ nhiệt độ tủ bảo quản vaccine
+            </h2>
+            <p className="text-[13px] text-[var(--ink-muted)] mt-1">
+              Dải màu xanh nhạt là vùng an toàn chuẩn WHO GDP từ 2.0°C đến 8.0°C.
+            </p>
+          </div>
+
+          {/* Connected Segmented Control (No Loose Button Wall) */}
+          <div
+            role="tablist"
+            aria-label="Lọc thiết bị trên biểu đồ"
+            className="inline-flex rounded-lg bg-[var(--bg-subtle)] p-1 border border-[var(--border-hairline)]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selectedDevice === "ALL"}
+              onClick={() => setSelectedDevice("ALL")}
+              className={`px-3 py-1.5 text-[13px] rounded-md clinical-transition ${
+                selectedDevice === "ALL"
+                  ? "bg-white text-[var(--ink-primary)] font-semibold shadow-sm"
+                  : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+              }`}
+            >
+              Tất cả ({devices.length})
+            </button>
+            {devices.map((d) => (
+              <button
+                key={d.device_id}
+                type="button"
+                role="tab"
+                aria-selected={selectedDevice === d.device_id}
+                onClick={() => setSelectedDevice(d.device_id)}
+                className={`px-3 py-1.5 text-[13px] rounded-md clinical-transition ${
+                  selectedDevice === d.device_id
+                    ? "bg-white text-[var(--ink-primary)] font-semibold shadow-sm"
+                    : "text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                {d.device_id}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="h-80 w-full mt-5">
           {chartData.length === 0 ? (
-            <div className="h-full flex items-center justify-center text-sm text-slate-500 border border-dashed border-slate-800 rounded-xl">
-              Chưa có dữ liệu nhiệt độ — hãy chạy sensor.py + bridge.py để xem luồng dữ liệu nhảy realtime!
+            <div className="h-full flex items-center justify-center text-[15px] text-[var(--ink-muted)] bg-[var(--bg-canvas)] rounded-lg border border-dashed border-[var(--border-strong)]">
+              Chưa có mẫu nhiệt độ. Bật Bridge và gửi dữ liệu từ tab Vận hành & SOC hoặc cảm biến MQTTS để quan sát luồng trực tiếp.
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData} margin={{ top: 10, right: 20, left: 0, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey="timeLabel" stroke="#94a3b8" tick={{ fontSize: 11 }} />
-                <YAxis domain={[0, 12]} stroke="#94a3b8" tick={{ fontSize: 11 }} unit="°C" />
+              <LineChart data={chartData} margin={{ top: 12, right: 24, left: 0, bottom: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2eaf2" />
+                <XAxis dataKey="timeLabel" stroke="#52677d" tick={{ fontSize: 12 }} />
+                <YAxis domain={[0, 12]} stroke="#52677d" tick={{ fontSize: 12 }} unit="°C" />
                 <Tooltip
-                  contentStyle={{ backgroundColor: "#0f172a", border: "1px solid #334155", borderRadius: 10 }}
-                  labelStyle={{ color: "#e2e8f0", fontWeight: 600 }}
+                  contentStyle={{
+                    backgroundColor: "#ffffff",
+                    border: "1px solid #b9c8d8",
+                    borderRadius: 8,
+                    color: "#0b1d33",
+                    fontSize: 13,
+                  }}
                 />
-                <Legend />
-                <ReferenceArea y1={2} y2={8} fill="#10b981" fillOpacity={0.09} />
-                <ReferenceLine y={8} stroke="#f43f5e" strokeDasharray="4 4" label={{ value: "Max GDP 8°C", fill: "#fda4af", fontSize: 11 }} />
-                <ReferenceLine y={2} stroke="#38bdf8" strokeDasharray="4 4" label={{ value: "Min GDP 2°C", fill: "#7dd3fc", fontSize: 11 }} />
+                <Legend wrapperStyle={{ fontSize: 13 }} />
+                <ReferenceArea y1={2} y2={8} fill="#0f766e" fillOpacity={0.07} />
+                <ReferenceLine
+                  y={8}
+                  stroke="#be123c"
+                  strokeDasharray="4 4"
+                  label={{ value: "Ngưỡng cao 8.0°C", fill: "#be123c", fontSize: 12, position: "insideTopRight" }}
+                />
+                <ReferenceLine
+                  y={2}
+                  stroke="#0f52ba"
+                  strokeDasharray="4 4"
+                  label={{ value: "Ngưỡng thấp 2.0°C", fill: "#0f52ba", fontSize: 12, position: "insideBottomRight" }}
+                />
                 {activeDeviceIds.map((devId, idx) => (
                   <Line
                     key={devId}
                     type="monotone"
                     dataKey={devId}
-                    stroke={DEVICE_COLORS[devId] || ["#f472b6", "#fbbf24", "#22d3ee"][idx % 3]}
-                    strokeWidth={2.5}
+                    stroke={DEVICE_COLORS[devId] || ["#0f52ba", "#0f766e", "#6d28d9"][idx % 3]}
+                    strokeWidth={2.4}
                     dot={false}
                     connectNulls
                     isAnimationActive={false}
@@ -396,127 +244,294 @@ export default function DashboardTab({ user, dashboard, readings, haStatus, demo
             </ResponsiveContainer>
           )}
         </div>
-      </div>
+      </section>
 
-      {/* Device Fleet Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {devices.map((d) => {
-          const isHot = d.last_temp != null && (d.last_temp > d.max_temp || d.last_temp < d.min_temp);
-          return (
-            <div key={d.device_id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
-              <div>
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <div>
-                    <div className="font-mono font-bold text-white text-sm">{d.device_id}</div>
-                    <div className="text-xs text-slate-400">{d.label}</div>
-                  </div>
-                  <span
-                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1 ${
-                      d.status === "ONLINE"
-                        ? "bg-emerald-500/15 text-emerald-300"
-                        : d.status === "OFFLINE"
-                        ? "bg-rose-500/20 text-rose-300"
-                        : "bg-slate-800 text-slate-400"
-                    }`}
-                  >
-                    {d.status === "ONLINE" ? <Wifi className="w-3 h-3" /> : <WifiOff className="w-3 h-3" />}
-                    {d.status}
-                  </span>
-                </div>
+      {/* Fleet Status Table (Clean Typographic Table, No Nested Cards) */}
+      <section className="bg-white border border-[var(--border-hairline)] rounded-xl overflow-hidden">
+        <div className="px-6 py-5 border-b border-[var(--border-hairline)]">
+          <h2 className="text-xl font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
+            Danh sách tủ lạnh đang giám sát
+          </h2>
+          <p className="text-[13px] text-[var(--ink-muted)] mt-1">
+            Trạng thái nhiệt độ, độ lệch thống kê Z-Score, cách ly GDP và chế độ bảo trì từng thiết bị.
+          </p>
+        </div>
 
-                <div className="my-3 flex items-baseline justify-between">
-                  <div className={`text-3xl font-bold font-mono ${isHot ? "text-rose-400" : "text-sky-300"}`}>
-                    {d.last_temp != null ? `${d.last_temp.toFixed(2)}°C` : "—"}
-                  </div>
-                  <div className="text-right text-xs text-slate-400">
-                    <div>Z-Score: {d.last_z_score != null ? d.last_z_score.toFixed(2) : "—"}</div>
-                    <div>Cập nhật: {fmtTime(d.last_seen_ts)}</div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5 mb-3">
-                  <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">
-                    {d.site_id}
-                  </span>
-                  {d.maintenance_mode && (
-                    <span className="text-[11px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold flex items-center gap-1">
-                      <Wrench className="w-3 h-3" /> MAINTENANCE
-                    </span>
-                  )}
-                  {d.quarantine_status !== "CLEAR" && (
-                    <span className="text-[11px] px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-semibold">
-                      {d.quarantine_status}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {user.role === "admin" && (
-                <div className="pt-3 border-t border-slate-800">
-                  {d.maintenance_mode ? (
-                    <button
-                      disabled={busy}
-                      onClick={() => toggleMaintenance(d, false)}
-                      className="w-full py-1.5 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1.5"
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[13px] font-semibold text-[var(--ink-secondary)]">
+                <th className="py-3 px-6">Mã thiết bị</th>
+                <th className="py-3 px-4">Chi nhánh</th>
+                <th className="py-3 px-4">Nhiệt độ hiện tại</th>
+                <th className="py-3 px-4">Z-Score</th>
+                <th className="py-3 px-4">Kết nối</th>
+                <th className="py-3 px-4">Trạng thái GDP</th>
+                <th className="py-3 px-4">Cập nhật</th>
+                {user.role === "admin" && <th className="py-3 px-6 text-right">Bảo trì</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-hairline)] text-[14px]">
+              {devices.map((d) => {
+                const isBreach = d.last_temp != null && (d.last_temp > d.max_temp || d.last_temp < d.min_temp);
+                return (
+                  <tr key={d.device_id} className="hover:bg-[var(--bg-canvas)] clinical-transition">
+                    <td className="py-4 px-6">
+                      <div className="font-semibold text-[var(--ink-primary)]">{d.device_id}</div>
+                      <div className="text-[13px] text-[var(--ink-muted)]">{d.label}</div>
+                    </td>
+                    <td className="py-4 px-4 text-[var(--ink-secondary)]">{d.site_id}</td>
+                    <td
+                      className={`py-4 px-4 font-bold tabular-nums text-[16px] ${
+                        isBreach ? "text-[var(--danger)]" : "text-[var(--ink-primary)]"
+                      }`}
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Tắt Maintenance Mode
-                    </button>
-                  ) : (
-                    <button
-                      disabled={busy}
-                      onClick={() => setMaintTarget(d)}
-                      className="w-full py-1.5 px-3 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-semibold flex items-center justify-center gap-1.5"
-                    >
-                      <Wrench className="w-3.5 h-3.5" /> Bật Maintenance Mode
-                    </button>
-                  )}
-                </div>
-              )}
+                      {d.last_temp != null ? `${d.last_temp.toFixed(2)}°C` : "Chưa có"}
+                    </td>
+                    <td className="py-4 px-4 tabular-nums text-[var(--ink-secondary)]">
+                      {d.last_z_score != null ? d.last_z_score.toFixed(2) : "N/A"}
+                    </td>
+                    <td className="py-4 px-4">
+                      <span
+                        className={`text-[13px] font-semibold ${
+                          d.status === "ONLINE"
+                            ? "text-[var(--safe)]"
+                            : d.status === "OFFLINE"
+                            ? "text-[var(--danger)]"
+                            : "text-[var(--ink-muted)]"
+                        }`}
+                      >
+                        {d.status === "ONLINE" ? "Trực tuyến" : d.status === "OFFLINE" ? "Mất kết nối (LWT)" : d.status}
+                      </span>
+                    </td>
+                    <td className="py-4 px-4 text-[13px]">
+                      {d.maintenance_mode ? (
+                        <span className="font-semibold text-[var(--warn)]">Đang bảo trì</span>
+                      ) : d.quarantine_status !== "CLEAR" ? (
+                        <span className="font-semibold text-[var(--danger)]">{d.quarantine_status}</span>
+                      ) : (
+                        <span className="font-semibold text-[var(--safe)]">An toàn GDP</span>
+                      )}
+                    </td>
+                    <td className="py-4 px-4 tabular-nums text-[13px] text-[var(--ink-muted)]">
+                      {fmtTime(d.last_seen_ts)}
+                    </td>
+                    {user.role === "admin" && (
+                      <td className="py-4 px-6 text-right">
+                        {d.maintenance_mode ? (
+                          <button
+                            disabled={busy}
+                            onClick={() => toggleMaintenance(d, false)}
+                            className="px-3 py-1.5 rounded-md bg-[var(--safe-tint)] text-[var(--safe)] hover:bg-teal-100 text-[13px] font-semibold inline-flex items-center gap-1.5 clinical-transition"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Tắt bảo trì
+                          </button>
+                        ) : (
+                          <button
+                            disabled={busy}
+                            onClick={() => setMaintTarget(d)}
+                            className="px-3 py-1.5 rounded-md border border-[var(--border-strong)] hover:border-[var(--warn)] hover:text-[var(--warn)] text-[var(--ink-secondary)] text-[13px] font-semibold inline-flex items-center gap-1.5 clinical-transition"
+                          >
+                            <Wrench className="w-3.5 h-3.5" /> Bật bảo trì
+                          </button>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Cloud HA Infrastructure Health (3-Column Hairline Split, Zero Nested Cards) */}
+      <section className="bg-white border border-[var(--border-hairline)] rounded-xl overflow-hidden">
+        <div className="px-6 py-5 border-b border-[var(--border-hairline)] flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
+              Sức khỏe cụm hạ tầng Cloud HA trên Microsoft Azure
+            </h2>
+            <p className="text-[13px] text-[var(--ink-muted)] mt-1">{ha.summary || "Đang đồng bộ trạng thái cụm."}</p>
+          </div>
+          <span className="text-[13px] tabular-nums text-[var(--ink-muted)]">
+            Kiểm tra gần nhất: {ha.last_checked_at ? fmtTime(ha.last_checked_at) : "Chưa rõ"}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-hairline)]">
+          {/* Column 1: VM-1 Edge */}
+          <div className="p-6 space-y-4">
+            <div className="flex items-baseline justify-between">
+              <h3 className="text-[15px] font-bold text-[var(--ink-primary)]">Tầng Edge (VM-1 HAProxy)</h3>
+              <NodeStatusText up={ha.edge?.status === "UP"} label={ha.edge?.status || "N/A"} />
             </div>
-          );
-        })}
-      </div>
+            <div className="divide-y divide-[var(--border-hairline)] text-[13px]">
+              {(ha.edge?.backends || []).map((b) => (
+                <div key={b.name} className="py-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-[var(--ink-primary)]">{b.name}</div>
+                    <div className="text-[var(--ink-muted)] tabular-nums">
+                      Kiểm tra {b.check_status || "TCP"}, kết nối hiện tại {b.scur} (tổng {b.stot})
+                    </div>
+                  </div>
+                  <NodeStatusText up={b.status === "UP"} label={b.status} />
+                </div>
+              ))}
+            </div>
+          </div>
 
-      {/* Maintenance Modal (Admin) */}
+          {/* Column 2: VM-2 Kafka 3-Broker KRaft */}
+          <div className="p-6 space-y-4">
+            <div className="flex items-baseline justify-between">
+              <h3 className="text-[15px] font-bold text-[var(--ink-primary)]">Tầng Core (Kafka 3-Broker KRaft)</h3>
+              <span className="text-[13px] text-[var(--ink-muted)] tabular-nums">RF=3, min.ISR=2</span>
+            </div>
+            <div className="divide-y divide-[var(--border-hairline)] text-[13px]">
+              {(ha.kafka?.brokers || []).map((b) => (
+                <div key={b.id} className="py-2 flex items-center justify-between">
+                  <span className="font-semibold text-[var(--ink-primary)]">{b.name}</span>
+                  <NodeStatusText up={b.status === "UP"} label={b.status} />
+                </div>
+              ))}
+            </div>
+            <div className="pt-2 border-t border-[var(--border-hairline)] space-y-1 text-[13px] font-mono">
+              {(ha.kafka?.topics || []).map((t) => {
+                const minIsr = t.partitions?.length ? Math.min(...t.partitions.map((p) => p.isr_count)) : 0;
+                return (
+                  <div key={t.topic} className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--ink-secondary)] truncate">{t.topic}</span>
+                    <span className={t.min_isr_ok ? "text-[var(--safe)] font-semibold" : "text-[var(--danger)] font-semibold"}>
+                      {t.exists ? `P=${t.partition_count}, ISR=${minIsr}/${t.replication_factor}` : "chưa tạo"}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Column 3: VM-2 PostgreSQL 16 WORM */}
+          <div className="p-6 space-y-4">
+            <div className="flex items-baseline justify-between">
+              <h3 className="text-[15px] font-bold text-[var(--ink-primary)]">Lưu trữ bền vững (WORM DB)</h3>
+              <NodeStatusText up={ha.database?.status === "UP"} label={ha.database?.status || "N/A"} />
+            </div>
+            <dl className="divide-y divide-[var(--border-hairline)] text-[13px]">
+              <div className="py-2 flex justify-between">
+                <dt className="text-[var(--ink-muted)]">Hệ quản trị cơ sở dữ liệu</dt>
+                <dd className="font-semibold text-[var(--ink-primary)]">{ha.database?.engine || "N/A"}</dd>
+              </div>
+              <div className="py-2 flex justify-between">
+                <dt className="text-[var(--ink-muted)]">Trigger chống sửa/xóa WORM</dt>
+                <dd className={ha.database?.worm_triggers_active ? "font-semibold text-[var(--safe)]" : "font-semibold text-[var(--danger)]"}>
+                  {ha.database?.worm_triggers_active ? "Đang bảo vệ" : "Chưa kích hoạt"}
+                </dd>
+              </div>
+              <div className="py-2 flex justify-between">
+                <dt className="text-[var(--ink-muted)]">Bản ghi nhiệt độ / kiểm toán</dt>
+                <dd className="font-semibold tabular-nums text-[var(--ink-primary)]">
+                  {ha.database?.telemetry_count ?? 0} / {ha.database?.audit_count ?? 0}
+                </dd>
+              </div>
+              <div className="py-2 flex justify-between">
+                <dt className="text-[var(--ink-muted)]">Độ trễ truy vấn DB</dt>
+                <dd className="font-semibold tabular-nums text-[var(--ink-primary)]">
+                  {ha.database?.latency_ms != null ? `${ha.database.latency_ms} ms` : "N/A"}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+
+        {demoMode && (user.role === "admin" || user.role === "operator") && (
+          <div className="px-6 py-4 border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)] flex flex-wrap items-center gap-3 text-[13px]">
+            <span className="font-semibold text-[var(--ink-secondary)]">Bộ kích mô phỏng cục bộ:</span>
+            <button
+              disabled={busy}
+              onClick={() =>
+                injectDemo(
+                  { event_kind: "temp", device_id: user.site_scope === "site-hn" ? "hn-fridge-01" : "hcm-fridge-01", temp: 9.6 },
+                  "Bơm quá nhiệt 9.6°C"
+                )
+              }
+              className="px-3 py-1.5 rounded-md bg-white border border-[var(--border-strong)] hover:border-[var(--danger)] text-[var(--danger)] font-semibold clinical-transition"
+            >
+              Bơm quá nhiệt 9.6°C
+            </button>
+            <button
+              disabled={busy}
+              onClick={() =>
+                injectDemo(
+                  { event_kind: "lwt_offline", device_id: user.site_scope === "site-hn" ? "hn-fridge-01" : "hcm-fridge-01" },
+                  "Mất nguồn LWT"
+                )
+              }
+              className="px-3 py-1.5 rounded-md bg-white border border-[var(--border-strong)] hover:border-[var(--warn)] text-[var(--warn)] font-semibold clinical-transition"
+            >
+              Rút nguồn LWT
+            </button>
+            {user.role === "admin" && (
+              <>
+                <button
+                  disabled={busy}
+                  onClick={() => injectDemo({ event_kind: "node_toggle", node_name: "iot-kafka-2", node_up: false }, "Tắt iot-kafka-2")}
+                  className="px-3 py-1.5 rounded-md bg-white border border-[var(--border-strong)] font-semibold text-[var(--ink-secondary)] clinical-transition"
+                >
+                  Tắt kafka-2
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => injectDemo({ event_kind: "node_toggle", node_name: "iot-kafka-2", node_up: true }, "Bật lại iot-kafka-2")}
+                  className="px-3 py-1.5 rounded-md bg-white border border-[var(--border-strong)] font-semibold text-[var(--safe)] clinical-transition"
+                >
+                  Khôi phục kafka-2
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Maintenance Mode Dialog */}
       {maintTarget && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-md space-y-4">
-            <h3 className="text-base font-bold text-white">
-              Bật Maintenance Mode — <span className="font-mono text-amber-300">{maintTarget.device_id}</span>
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-[var(--border-hairline)] rounded-xl shadow-2xl p-6 w-full max-w-md space-y-4">
+            <h3 className="text-lg font-bold text-[var(--ink-primary)]">
+              Bật chế độ bảo trì cho {maintTarget.device_id}
             </h3>
-            <p className="text-xs text-slate-400">
-              Dữ liệu nhiệt độ vẫn được ghi nhận vào PostgreSQL (không đứt lịch sử GDP), nhưng tạm chặn tạo sự cố giả trong thời gian kỹ thuật mở tủ bảo trì.
+            <p className="text-[13px] text-[var(--ink-muted)]">
+              Hệ thống vẫn lưu toàn bộ mẫu nhiệt độ vào PostgreSQL để bảo toàn chuỗi dữ liệu GDP, nhưng tạm ngừng mở sự cố giả trong thời gian kỹ thuật thao tác.
             </p>
             <div>
-              <label className="block text-xs text-slate-300 mb-1">Lý do bảo trì / hiệu chuẩn</label>
+              <label className="block text-[13px] font-semibold text-[var(--ink-secondary)] mb-1">Lý do bảo trì</label>
               <input
                 value={maintReason}
                 onChange={(e) => setMaintReason(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm text-white"
+                className="w-full px-3 py-2 bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-lg text-[14px] text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent)]"
               />
             </div>
             <div>
-              <label className="block text-xs text-slate-300 mb-1">Thời lượng tự động tắt (phút)</label>
+              <label className="block text-[13px] font-semibold text-[var(--ink-secondary)] mb-1">Thời lượng tự tắt (phút)</label>
               <input
                 type="number"
                 min={5}
                 max={480}
                 value={maintDuration}
                 onChange={(e) => setMaintDuration(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm text-white"
+                className="w-full px-3 py-2 bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-lg text-[14px] tabular-nums text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent)]"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 onClick={() => setMaintTarget(null)}
-                className="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-semibold"
+                className="px-4 py-2 rounded-lg border border-[var(--border-strong)] text-[13px] font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] clinical-transition"
               >
                 Hủy
               </button>
               <button
                 disabled={busy}
                 onClick={() => toggleMaintenance(maintTarget, true)}
-                className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold"
+                className="px-4 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[13px] font-semibold clinical-transition"
               >
                 Xác nhận bật bảo trì
               </button>
@@ -528,27 +543,20 @@ export default function DashboardTab({ user, dashboard, readings, haStatus, demo
   );
 }
 
-function KpiCard({ title, value, sub, icon, accent = "text-white" }) {
+function MetricCell({ label, value, note, tone = "text-[var(--ink-primary)]" }) {
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-xs text-slate-400 font-medium">{title}</span>
-        {icon}
-      </div>
-      <div className={`text-2xl font-bold font-mono ${accent}`}>{value}</div>
-      <div className="text-[11px] text-slate-500 mt-1">{sub}</div>
+    <div className="p-5">
+      <div className="text-[13px] font-medium text-[var(--ink-muted)]">{label}</div>
+      <div className={`text-2xl font-extrabold tabular-nums tracking-[-0.02em] mt-1.5 ${tone}`}>{value}</div>
+      <div className="text-[13px] text-[var(--ink-muted)] mt-1">{note}</div>
     </div>
   );
 }
 
-function StatusPill({ up, text }) {
+function NodeStatusText({ up, label }) {
   return (
-    <span
-      className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-        up ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"
-      }`}
-    >
-      {text}
+    <span className={`text-[13px] font-bold ${up ? "text-[var(--safe)]" : "text-[var(--danger)]"}`}>
+      {label}
     </span>
   );
 }

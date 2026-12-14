@@ -1,9 +1,28 @@
 import React, { useEffect, useState } from "react";
-import { ShieldAlert, Users, CheckCircle2, XCircle, Zap } from "lucide-react";
 import { apiRequest } from "../api";
+
+const PROBE_OPTIONS = [
+  { id: "read_hn", label: "Đọc dữ liệu chi nhánh Hà Nội (hn-fridge-01)", path: "/api/telemetry?device_id=hn-fridge-01", method: "GET" },
+  { id: "read_hcm", label: "Đọc dữ liệu chi nhánh TP.HCM (hcm-fridge-01)", path: "/api/telemetry?device_id=hcm-fridge-01", method: "GET" },
+  {
+    id: "qa_resolve",
+    label: "Ký duyệt QA CAPA cho sự cố #1 (Separation of Duties)",
+    path: "/api/incidents/1/qa-resolve",
+    method: "POST",
+    body: {
+      decision: "RELEASE",
+      capa_root_cause: "Unauthorized SoD penetration probe test",
+      capa_action: "Verify backend rejects non-QA role with 403",
+    },
+  },
+  { id: "backup", label: "Tạo bản sao lưu PostgreSQL 16 (Admin only)", path: "/api/backup", method: "POST" },
+  { id: "soc_ssh", label: "Xem nhật ký bot SSH trên máy chủ (SOC Admin only)", path: "/api/ops/ssh-bots", method: "GET" },
+  { id: "del_audit", label: "Gửi lệnh DELETE /api/audit (kiểm tra khóa WORM)", path: "/api/audit", method: "DELETE" },
+];
 
 export default function RbacTab({ user, rbacMatrix, notify }) {
   const [users, setUsers] = useState([]);
+  const [selectedProbe, setSelectedProbe] = useState("read_hn");
   const [proofResults, setProofResults] = useState([]);
   const [busy, setBusy] = useState(false);
 
@@ -27,8 +46,8 @@ export default function RbacTab({ user, rbacMatrix, notify }) {
       const res = await apiRequest(`/api/users/${u.id}/toggle`, { method: "POST" });
       notify(
         res.user.is_active
-          ? `Đã mở khóa tài khoản ${u.username}`
-          : `Đã khóa ${u.username} & ngắt ${res.disconnected_sse_streams} luồng SSE đang mở!`,
+          ? `Đã mở khóa tài khoản ${u.username}.`
+          : `Đã khóa tài khoản ${u.username} và ngắt ${res.disconnected_sse_streams} luồng SSE đang mở.`,
         "success"
       );
       loadUsers();
@@ -39,172 +58,137 @@ export default function RbacTab({ user, rbacMatrix, notify }) {
     }
   }
 
-  async function runUnauthorizedProbe(label, path, method = "GET", body = undefined) {
+  async function executeProbe() {
+    const probe = PROBE_OPTIONS.find((p) => p.id === selectedProbe);
+    if (!probe) return;
     setBusy(true);
     try {
-      await apiRequest(path, { method, body });
+      await apiRequest(probe.path, { method: probe.method, body: probe.body });
       setProofResults((prev) => [
-        { ts: new Date().toLocaleTimeString("vi-VN"), label, status: 200, ok: false, detail: "ALLOWED (User có quyền)" },
-        ...prev.slice(0, 7),
+        { ts: new Date().toLocaleTimeString("vi-VN"), label: probe.label, status: 200, blocked: false, detail: "Tài khoản hiện tại được cấp quyền hợp lệ cho thao tác này." },
+        ...prev.slice(0, 6),
       ]);
+      notify(`Thao tác hợp lệ với vai trò ${user.role} (HTTP 200).`, "info");
     } catch (err) {
       const blocked = err.status === 403;
       setProofResults((prev) => [
-        {
-          ts: new Date().toLocaleTimeString("vi-VN"),
-          label,
-          status: err.status,
-          ok: blocked,
-          detail: err.message,
-        },
-        ...prev.slice(0, 7),
+        { ts: new Date().toLocaleTimeString("vi-VN"), label: probe.label, status: err.status, blocked, detail: err.message },
+        ...prev.slice(0, 6),
       ]);
-      notify(`Backend trả HTTP ${err.status} (${blocked ? "Chặn thành công + đã ghi Audit Log" : err.message})`, blocked ? "success" : "info");
+      notify(
+        blocked
+          ? `Máy chủ FastAPI đã chặn HTTP 403 và ghi sự kiện ACCESS_DENIED vào chuỗi SHA-256.`
+          : `Phản hồi HTTP ${err.status}: ${err.message}`,
+        blocked ? "success" : "info"
+      );
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="space-y-6">
-      {/* Live Least Privilege Proof Box — Available for ALL roles so presenters can prove 403 live! */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-        <div className="flex items-center justify-between mb-2">
-          <h2 className="text-base font-bold text-white flex items-center gap-2">
-            <ShieldAlert className="w-5 h-5 text-rose-400" />
-            Kiểm chứng Thực tế Khóa quyền tại Backend API (Least Privilege & SoD Live Proof)
-          </h2>
-          <span className="text-xs font-mono text-sky-300">
-            Đang đăng nhập: {user.username} ({user.role} / {user.site_scope})
+    <div className="space-y-8">
+      {/* Live Backend Least Privilege Proof */}
+      <section className="bg-white border border-[var(--border-hairline)] rounded-xl p-6 space-y-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4 border-b border-[var(--border-hairline)]">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-[-0.025em] text-[var(--ink-primary)]">
+              Phân quyền theo đặc quyền tối thiểu (Least Privilege)
+            </h1>
+            <p className="text-[15px] text-[var(--ink-muted)] mt-1">
+              Kiểm chứng trực tiếp việc khóa quyền tại máy chủ FastAPI. Mọi yêu cầu vượt thẩm quyền đều trả về HTTP 403 và tự động ghi vết bất biến.
+            </p>
+          </div>
+          <span className="text-[13px] font-semibold text-[var(--accent)]">
+            Phiên hiện tại: {user.username} ({user.role}, {user.site_scope})
           </span>
         </div>
-        <p className="text-xs text-slate-400 mb-4">
-          Bấm các nút bên dưới để chủ động gọi thẳng API ngoài phạm vi quyền của tài khoản hiện tại. Backend FastAPI sẽ trả về{" "}
-          <strong className="text-rose-300">HTTP 403 Forbidden</strong> và ghi ngay sự kiện <code>ACCESS_DENIED</code> vào chuỗi SHA-256 Audit Trail!
-        </p>
 
-        <div className="flex flex-wrap gap-2 mb-4">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <select
+            aria-label="Chọn kịch bản kiểm thử vượt quyền"
+            value={selectedProbe}
+            onChange={(e) => setSelectedProbe(e.target.value)}
+            className="flex-1 px-3.5 py-2.5 bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-lg text-[14px] text-[var(--ink-primary)] focus:outline-none focus:border-[var(--accent)]"
+          >
+            {PROBE_OPTIONS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
           <button
             disabled={busy}
-            onClick={() => runUnauthorizedProbe("Đọc telemetry chi nhánh HN (hn-fridge-01)", "/api/telemetry?device_id=hn-fridge-01")}
-            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-100 font-semibold flex items-center gap-1.5"
+            onClick={executeProbe}
+            className="px-5 py-2.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-white text-[14px] font-semibold shrink-0 clinical-transition"
           >
-            <Zap className="w-3.5 h-3.5 text-sky-400" /> Thử đọc tủ Hà Nội
-          </button>
-          <button
-            disabled={busy}
-            onClick={() => runUnauthorizedProbe("Đọc telemetry chi nhánh HCM (hcm-fridge-01)", "/api/telemetry?device_id=hcm-fridge-01")}
-            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-100 font-semibold flex items-center gap-1.5"
-          >
-            <Zap className="w-3.5 h-3.5 text-cyan-400" /> Thử đọc tủ TP.HCM
-          </button>
-          <button
-            disabled={busy}
-            onClick={() =>
-              runUnauthorizedProbe("Ký duyệt QA CAPA (#1)", "/api/incidents/1/qa-resolve", "POST", {
-                decision: "RELEASE",
-                capa_root_cause: "Unauthorized SoD penetration probe test",
-                capa_action: "Verify backend rejects non-QA role with 403",
-              })
-            }
-            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-100 font-semibold flex items-center gap-1.5"
-          >
-            <Zap className="w-3.5 h-3.5 text-emerald-400" /> Thử ký duyệt QA (SoD)
-          </button>
-          <button
-            disabled={busy}
-            onClick={() => runUnauthorizedProbe("Tạo Backup Database", "/api/backup", "POST")}
-            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-100 font-semibold flex items-center gap-1.5"
-          >
-            <Zap className="w-3.5 h-3.5 text-amber-400" /> Thử tạo Backup PG
-          </button>
-          <button
-            disabled={busy}
-            onClick={() => runUnauthorizedProbe("Xem nhật ký SSH Bot (SOC)", "/api/ops/ssh-bots", "GET")}
-            className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-100 font-semibold flex items-center gap-1.5"
-          >
-            <Zap className="w-3.5 h-3.5 text-violet-400" /> Thử xem SOC SSH Log
-          </button>
-          <button
-            disabled={busy}
-            onClick={() => runUnauthorizedProbe("Xóa Audit Log (WORM Test)", "/api/audit", "DELETE")}
-            className="px-3 py-2 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-xs text-rose-200 font-semibold flex items-center gap-1.5"
-          >
-            <Zap className="w-3.5 h-3.5 text-rose-400" /> Thử DELETE Audit Log
+            {busy ? "Đang gửi..." : "Gửi yêu cầu kiểm thử"}
           </button>
         </div>
 
         {proofResults.length > 0 && (
-          <div className="space-y-2">
+          <div className="divide-y divide-[var(--border-hairline)] border-t border-[var(--border-hairline)] pt-2">
             {proofResults.map((p, idx) => (
-              <div
-                key={idx}
-                className={`p-3 rounded-xl border text-xs flex items-start justify-between gap-3 ${
-                  p.ok
-                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-200"
-                    : "bg-slate-950 border-slate-800 text-slate-300"
-                }`}
-              >
+              <div key={idx} className="py-3 flex items-start justify-between gap-4 text-[13px]">
                 <div>
-                  <div className="font-semibold">
+                  <div className="font-semibold text-[var(--ink-primary)]">
                     [{p.ts}] {p.label}
                   </div>
-                  <div className="text-[11px] opacity-85 mt-0.5">{p.detail}</div>
+                  <div className="text-[var(--ink-muted)] mt-0.5">{p.detail}</div>
                 </div>
-                <span className="font-mono font-bold px-2 py-0.5 rounded bg-slate-900 shrink-0">
+                <span
+                  className={`font-mono font-bold shrink-0 ${
+                    p.blocked ? "text-[var(--safe)]" : "text-[var(--ink-secondary)]"
+                  }`}
+                >
                   HTTP {p.status}
                 </span>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Admin User Management Table */}
+      {/* Admin User Management */}
       {user.role === "admin" && (
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-          <h3 className="text-sm font-bold text-white flex items-center gap-2 mb-3">
-            <Users className="w-4 h-4 text-amber-400" />
-            Quản lý Tài khoản Nhân viên (Khóa tài khoản = Thu hồi Token & Ngắt SSE tức thì)
-          </h3>
+        <section className="bg-white border border-[var(--border-hairline)] rounded-xl overflow-hidden">
+          <div className="px-6 py-4 border-b border-[var(--border-hairline)]">
+            <h2 className="text-lg font-bold text-[var(--ink-primary)]">
+              Quản trị tài khoản nhân viên (khóa tức thì phiên SSE)
+            </h2>
+          </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-800 text-slate-400">
-                  <th className="py-2 pr-3">Username</th>
-                  <th className="py-2 pr-3">Họ tên / Chức danh</th>
-                  <th className="py-2 pr-3">Vai trò</th>
-                  <th className="py-2 pr-3">Phạm vi (Scope)</th>
-                  <th className="py-2 pr-3">Trạng thái</th>
-                  <th className="py-2 text-right">Thao tác</th>
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[13px] font-semibold text-[var(--ink-secondary)]">
+                  <th className="py-3 px-6">Tài khoản</th>
+                  <th className="py-3 px-4">Họ tên và chức danh</th>
+                  <th className="py-3 px-4">Vai trò</th>
+                  <th className="py-3 px-4">Phạm vi</th>
+                  <th className="py-3 px-4">Trạng thái</th>
+                  <th className="py-3 px-6 text-right">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70">
+              <tbody className="divide-y divide-[var(--border-hairline)] text-[14px]">
                 {users.map((u) => (
-                  <tr key={u.id}>
-                    <td className="py-2.5 pr-3 font-mono font-semibold text-white">{u.username}</td>
-                    <td className="py-2.5 pr-3 text-slate-300">{u.display_name}</td>
-                    <td className="py-2.5 pr-3 font-mono text-sky-300">{u.role}</td>
-                    <td className="py-2.5 pr-3 font-mono text-slate-300">{u.site_scope}</td>
-                    <td className="py-2.5 pr-3">
-                      {u.is_active ? (
-                        <span className="text-emerald-300 flex items-center gap-1 font-semibold">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Active
-                        </span>
-                      ) : (
-                        <span className="text-rose-300 flex items-center gap-1 font-semibold">
-                          <XCircle className="w-3.5 h-3.5" /> Locked
-                        </span>
-                      )}
+                  <tr key={u.id} className="hover:bg-[var(--bg-canvas)] clinical-transition">
+                    <td className="py-3.5 px-6 font-mono font-semibold text-[var(--ink-primary)]">{u.username}</td>
+                    <td className="py-3.5 px-4 text-[var(--ink-secondary)]">{u.display_name}</td>
+                    <td className="py-3.5 px-4 text-[var(--accent)] font-semibold">{u.role}</td>
+                    <td className="py-3.5 px-4 text-[var(--ink-secondary)]">{u.site_scope}</td>
+                    <td className="py-3.5 px-4">
+                      <span className={`text-[13px] font-semibold ${u.is_active ? "text-[var(--safe)]" : "text-[var(--danger)]"}`}>
+                        {u.is_active ? "Đang hoạt động" : "Đã khóa"}
+                      </span>
                     </td>
-                    <td className="py-2.5 text-right">
+                    <td className="py-3.5 px-6 text-right">
                       <button
                         disabled={busy || u.id === user.id}
                         onClick={() => toggleUser(u)}
-                        className={`px-3 py-1 rounded text-xs font-semibold disabled:opacity-40 ${
+                        className={`px-3 py-1.5 rounded-md text-[13px] font-semibold border disabled:opacity-40 clinical-transition ${
                           u.is_active
-                            ? "bg-rose-500/20 hover:bg-rose-500/30 text-rose-300"
-                            : "bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300"
+                            ? "border-rose-300 text-[var(--danger)] hover:bg-[var(--danger-tint)]"
+                            : "border-teal-300 text-[var(--safe)] hover:bg-[var(--safe-tint)]"
                         }`}
                       >
                         {u.id === user.id ? "Đang dùng" : u.is_active ? "Khóa tài khoản" : "Mở khóa"}
@@ -215,37 +199,39 @@ export default function RbacTab({ user, rbacMatrix, notify }) {
               </tbody>
             </table>
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Full RBAC Least Privilege Matrix */}
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 overflow-hidden">
-        <h3 className="text-sm font-bold text-white mb-3">
-          Ma trận Phân quyền Chuẩn Doanh nghiệp (RBAC + Site-Scope + Separation of Duties)
-        </h3>
+      {/* Full RBAC Permission Matrix */}
+      <section className="bg-white border border-[var(--border-hairline)] rounded-xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-[var(--border-hairline)]">
+          <h2 className="text-lg font-bold text-[var(--ink-primary)]">
+            Ma trận phân quyền chuẩn doanh nghiệp
+          </h2>
+        </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-800 text-slate-400">
-                <th className="py-2 pr-3">Chức năng hệ thống</th>
-                <th className="py-2 pr-3 text-sky-300">Operator (Thủ kho)</th>
-                <th className="py-2 pr-3 text-emerald-300">QA / GDP Officer</th>
-                <th className="py-2 text-amber-300">Cloud Admin</th>
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[13px] font-semibold text-[var(--ink-secondary)]">
+                <th className="py-3 px-6">Chức năng hệ thống</th>
+                <th className="py-3 px-4">Operator (Thủ kho)</th>
+                <th className="py-3 px-4">QA GDP Officer</th>
+                <th className="py-3 px-6">Cloud Admin</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody className="divide-y divide-[var(--border-hairline)] text-[13px]">
               {(rbacMatrix || []).map((row, idx) => (
-                <tr key={idx} className="hover:bg-slate-800/30">
-                  <td className="py-2.5 pr-3 font-medium text-slate-100">{row.capability}</td>
-                  <td className="py-2.5 pr-3 text-slate-300">{row.operator}</td>
-                  <td className="py-2.5 pr-3 text-slate-300">{row.qa}</td>
-                  <td className="py-2.5 text-slate-300">{row.admin}</td>
+                <tr key={idx} className="hover:bg-[var(--bg-canvas)] clinical-transition">
+                  <td className="py-3.5 px-6 font-semibold text-[var(--ink-primary)]">{row.capability}</td>
+                  <td className="py-3.5 px-4 text-[var(--ink-secondary)]">{row.operator}</td>
+                  <td className="py-3.5 px-4 text-[var(--ink-secondary)]">{row.qa}</td>
+                  <td className="py-3.5 px-6 text-[var(--ink-secondary)]">{row.admin}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

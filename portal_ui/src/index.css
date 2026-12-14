@@ -2,21 +2,69 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --bg-canvas: #f4f7fa;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eaf0f6;
+  --bg-marine: #0b1d33;
+  --bg-marine-elevated: #122947;
+  --border-hairline: #d6e0ea;
+  --border-strong: #b9c8d8;
+  --ink-primary: #0b1d33;
+  --ink-secondary: #334960;
+  --ink-muted: #52677d;
+  --accent: #0f52ba;
+  --accent-hover: #0b3f94;
+  --accent-tint: #e8f0fc;
+  --safe: #0f766e;
+  --safe-tint: #e6f5f3;
+  --warn: #b45309;
+  --warn-tint: #fef4e6;
+  --danger: #be123c;
+  --danger-tint: #fdecef;
+}
+
 body {
-  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.clinical-transition {
+  transition-property: color, background-color, border-color, opacity, transform;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clinical-transition,
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #0f172a;
+  background: var(--bg-subtle);
 }
 ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: #b9c8d8;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #92a6bc;
 }
