@@ -320,6 +320,7 @@ class CloudOpsManager:
         clients: dict[str, Any] = {}
         seqs: dict[str, int] = {d["device_id"]: int(time.time()) % 100000 for d in fleet}
         tick = 0
+        last_bridge_retry = 0.0
 
         def _connect_device(d: dict[str, Any]):
             dev_id = d["device_id"]
@@ -362,6 +363,14 @@ class CloudOpsManager:
             while not self._feed_stop_ev.is_set():
                 tick += 1
                 now_ts = round(time.time(), 3)
+                # Self-heal Bridge if it exited during cold VM boot while Kafka was still warming up
+                if not self.get_bridge_status()["running"] and (now_ts - last_bridge_retry) >= 10.0:
+                    last_bridge_retry = now_ts
+                    try:
+                        self.start_bridge()
+                    except Exception as exc:
+                        with self._feed_lock:
+                            self._feed_last_error = f"bridge_restart: {exc}"
                 for d in fleet:
                     if self._feed_stop_ev.is_set():
                         break
