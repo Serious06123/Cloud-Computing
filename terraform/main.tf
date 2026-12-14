@@ -100,7 +100,7 @@ resource "azurerm_network_security_group" "nsg_core" {
   }
 
   security_rule {
-    name                       = "Allow-KafkaUI-WebLab"
+    name                       = "Allow-KafkaUI-EnterprisePortal"
     priority                   = 310
     direction                  = "Inbound"
     access                     = "Allow"
@@ -112,13 +112,13 @@ resource "azurerm_network_security_group" "nsg_core" {
   }
 
   security_rule {
-    name                       = "Deny-Kafka-From-Internet"
+    name                       = "Deny-Kafka-Postgres-From-Internet"
     priority                   = 400
     direction                  = "Inbound"
     access                     = "Deny"
     protocol                   = "Tcp"
     source_port_range          = "*"
-    destination_port_ranges    = ["9092", "9093", "9094", "29092", "29093"]
+    destination_port_ranges    = ["5432", "9092", "9093", "9094", "29092", "29093"]
     source_address_prefix      = "Internet"
     destination_address_prefix = "*"
   }

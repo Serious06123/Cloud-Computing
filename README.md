@@ -1,57 +1,59 @@
-# Demo Luồng Dữ Liệu IoT: MQTT (Mosquitto) + Bridge + Apache Kafka (KRaft)
+# IoT Cold-Chain Data Pipeline & Enterprise Operations Portal (MQTT TLSv1.3 + Apache Kafka 3-Broker KRaft + PostgreSQL 16 WORM trên Microsoft Azure)
 
-## 1. Khởi động hạ tầng Docker
+Đồ án môn **Điện toán Đám mây (COMP 1313 — Học kỳ 1, Năm học 2026–2027)**, Khoa CNTT, Trường Đại học Sư phạm TP.HCM.
+- **Sinh viên:** Phang Anh Kỳ (`49.01.104.079` — Lớp `49.01.CNTTA`)
+- **Đề tài số 34:** *Tìm hiểu và triển khai luồng dữ liệu IoT kết hợp MQTT và Apache Kafka (Demo giám sát nhiệt độ chuỗi lạnh đa chi nhánh trên Microsoft Azure)*
+- **Giảng viên hướng dẫn:** ThS. Âu Bửu Long
+
+---
+
+## Kiến trúc 2 VM trên Microsoft Azure (`Japan East`, 9 Containers)
+
+1. **VM-1 Edge (`vm-edge-mqtt` — `74.176.209.42`, `docker-compose.edge.yml`, 3 containers):**
+   - `iot-mosquitto-hcm` (`:1883 -> 8883`), `iot-mosquitto-hn` (`:1884 -> 8883`): **MQTTS TLSv1.3 + SHA512 Auth + Per-Device ACL** (cấm ẩn danh, cấm plaintext, cô lập từng tủ vaccine).
+   - `iot-haproxy-mqtt` (`:1880`, `:8883`, `:8404/stats`): TCP Layer-4 **TLS Passthrough** Load Balancer (`leastconn` + `tcp-check`).
+2. **VM-2 Core (`vm-iot-mqtt-kafka` — `40.81.201.84`, `docker-compose.ha.yml`, 6 containers):**
+   - `iot-kafka-1`, `iot-kafka-2`, `iot-kafka-3`: Cụm **Apache Kafka 3.9.0 KRaft HA** (`RF=3, min.ISR=2`, 3 topics vận hành: `iot.temperature`, `iot.device.status`, `iot.temperature.dlq`; cổng `9092–9094` đóng kín trên Azure NSG).
+   - `iot-kafka-ui` (`:8080`): Quan sát cụm Kafka 3 node, Topics, Partitions & Consumer Groups.
+   - `iot-postgres` (`postgres:16-alpine`, cổng `5432` chỉ mở nội bộ Docker): Lưu trữ bền vững với **PL/pgSQL WORM Triggers** chặn `UPDATE`/`DELETE`/`TRUNCATE` trên `audit_logs` & `telemetry_readings`.
+   - `iot-enterprise-portal` (`:8090`, Multi-Stage **FastAPI + React Vite/Tailwind + Swagger `/docs`**):
+     - **Live Dashboard & Cloud HA Status** (biểu đồ nhiệt độ realtime SSE + vùng GDP `2.0–8.0°C` + trạng thái sống/chết 5 node Edge/Core + PostgreSQL WORM).
+     - **RBAC Least Privilege + Site Scope Isolation + Separation of Duties** (`operator_hcm`, `operator_hn`, `qa_officer`, `admin_ops`, PBKDF2-SHA256 `200,000` vòng, HMAC-SHA256 JWT + JTI revocation, 0 mật khẩu plaintext trong Frontend bundle).
+     - **GDP Incident / Quarantine / QA Release-Reject + CAPA** kèm công thức **MKT USP `<1079>`** và **Maintenance Mode**.
+     - **SHA-256 Tamper-Evident Audit Hash Chain** (`pg_advisory_xact_lock`), **Export GDP CSV/JSON** (QA) và **Hot `pg_dump` v17 Backup** (Admin).
+     - **Admin Cloud Ops & SOC Console:** Giám sát trực tiếp bot brute-force SSH từ `/var/log/auth.log*` (`:ro`, non-root group `adm`), điều khiển `bridge.py`, bắn kịch bản MQTTS TLSv1.3 thật và chạy 1-click `EXP-9` / Kafka Offsets / Unit Tests.
+
+---
+
+## Khởi chạy nhanh
+
+### 1. Chạy Kiểm thử tự động (20/20 Unit & API Tests)
 ```bash
-docker compose up -d
-docker compose ps
-```
-
-Truy cập **Kafka UI** trên trình duyệt tại: `http://localhost:8080` (hoặc `http://<IP_may_ao>:8080`).
-
-## 2. Cài đặt thư viện Python
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
 pip install -r requirements.txt
+python -m unittest discover -s tests -v
 ```
 
-## 3. Giao diện Web điều khiển toàn bộ bài học (Khuyên dùng)
-
-Thay vì mở 4–5 terminal thủ công, chạy 1 lệnh duy nhất:
-
+### 2. Chạy Offline Demo Mode cục bộ (không cần Azure VM)
 ```bash
-python3 web_lab.py
+cd portal_ui && npm ci && npm run build && cd ..
+python enterprise_portal.py --demo-mode --port 8090
+# Mở http://localhost:8090 và Swagger http://localhost:8090/docs
 ```
 
-Sau đó mở trình duyệt truy cập `http://localhost:8090` (hoặc `http://<IP_may_ao>:8090`, nhớ mở cổng `sudo ufw allow 8090/tcp` nếu bật UFW) để:
-- Chuyển/quay lại bất kỳ bước nào trong 4 thí nghiệm.
-- Bấm **Dừng lại**, **Tiếp tục**, **Reset sạch** hoặc bật/tắt từng thành phần riêng lẻ.
-- Thử tắt/bật Partition Key, bơm quá nhiệt `86.5°C`, giả lập sập Storage để đọc bù Offset, và rút điện Sensor (`kill -9`) để quan sát LWT trực tiếp.
+### 3. Triển khai Production 2 VM Azure
+```bash
+# VM-1 Edge:
+cd mosquitto && bash generate_certs_and_auth.sh && cd ..
+docker compose -f docker-compose.edge.yml up -d
 
-## 4. Hoặc chạy thủ công từng Terminal (4 thí nghiệm kiểm chứng)
+# VM-2 Core (tạo .env từ .env.example trước, chmod 600 .env):
+docker compose -f docker-compose.ha.yml up -d --build
+```
 
-### Thí nghiệm 1: Luồng đa cảm biến & Partition Key
-
-* Terminal 1 (Bridge): `python3 bridge.py`
-* Terminal 2 (3 cảm biến): `python3 sensor.py --sensors sensor-01 sensor-02 sensor-03`
-* Quan sát log `[KAFKA OK]` thấy mỗi cảm biến rơi cố định vào 1 Partition.
-* Thử dừng Bridge và chạy lại `python3 bridge.py --no-key` để thấy cảm biến bị rải ngẫu nhiên qua các Partition.
-
-### Thí nghiệm 2: Đa Consumer Group & Cảnh báo quá nhiệt
-
-* Terminal 3 (Nhóm cảnh báo): `python3 consumer.py --group alert-service-group --mode alert --from-beginning`
-* Terminal 4 (Nhóm lưu trữ): `python3 consumer.py --group db-writer-group --mode storage --from-beginning`
-* Terminal 2 (Bơm quá nhiệt cho sensor-03):
-`python3 sensor.py --sensors sensor-01 sensor-02 sensor-03 --spike-sensor sensor-03 --spike-temp 86.5`
-
-### Thí nghiệm 3: Chịu lỗi (Fault Tolerance) & Đọc bù (Replay Offset)
-
-* Nhấn `Ctrl+C` tắt Terminal 4 (`db-writer-group`) trong 20 giây khi cảm biến vẫn chạy.
-* Bật lại: `python3 consumer.py --group db-writer-group --mode storage`
-* Quan sát hệ thống tự kéo lại toàn bộ các bản tin bị lỡ đúng thứ tự `Seq` và `Offset`.
-
-### Thí nghiệm 4: Chia tải (Rebalance) & Phát hiện mất điện đột ngột (LWT)
-
-* Mở thêm một Terminal chạy cùng group: `python3 consumer.py --group alert-service-group --mode alert` để xem log `[REBALANCE - ASSIGNED]` tự chia 3 Partition cho 2 tiến trình.
-* Lấy `PID` in ở đầu Terminal 2 (`sensor.py`) rồi gõ `kill -9 <PID>` -> sau ~15 giây Mosquitto sẽ tự kích hoạt bản tin **LWT OFFLINE** đi qua Bridge sang Kafka và hiện cảnh báo đỏ trên Consumer.
+### 4. Kiểm chứng CI/CD GitHub Actions (5/5 Jobs)
+Mỗi commit đẩy lên `main` tự động chạy 5 job trong [.github/workflows/ci.yml](.github/workflows/ci.yml):
+1. `Python Syntax & Unit Tests` (20/20 tests trên SQLite WAL + WORM)
+2. `PostgreSQL 16 WORM Triggers, Advisory Lock & RBAC Integration`
+3. `React (Vite + Tailwind) Production Build`
+4. `Validate Docker Compose (4 manifests) & Multi-Stage Build + Smoke Test`
+5. `Terraform IaC Format & Syntax Check`
