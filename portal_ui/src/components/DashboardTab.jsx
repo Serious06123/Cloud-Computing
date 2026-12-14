@@ -49,8 +49,12 @@ export default function DashboardTab({ user, dashboard, readings, haStatus, demo
       }
       buckets.get(tsKey)[r.device_id] = r.temp;
     }
-    return Array.from(buckets.values()).sort((a, b) => a.ts - b.ts);
+    return Array.from(buckets.values())
+      .sort((a, b) => a.ts - b.ts)
+      .slice(-45);
   }, [readings, selectedDevice]);
+
+  const latestTs = chartData.length > 0 ? chartData[chartData.length - 1].ts : null;
 
   const activeDeviceIds = useMemo(() => {
     if (selectedDevice !== "ALL") return [selectedDevice];
@@ -151,8 +155,14 @@ export default function DashboardTab({ user, dashboard, readings, haStatus, demo
             <h2 className="text-xl font-bold tracking-[-0.02em] text-[var(--ink-primary)]">
               Biểu đồ nhiệt độ tủ bảo quản vaccine
             </h2>
-            <p className="text-[13px] text-[var(--ink-muted)] mt-1">
-              Dải màu xanh nhạt là vùng an toàn chuẩn WHO GDP từ 2.0°C đến 8.0°C.
+            <p className="text-[13px] text-[var(--ink-muted)] mt-1 flex flex-wrap items-center gap-2">
+              <span>Dải màu xanh nhạt là vùng an toàn chuẩn WHO GDP từ 2.0°C đến 8.0°C.</span>
+              {latestTs && (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--safe)] tabular-nums">
+                  <span className="inline-block w-2 h-2 rounded-full bg-[var(--safe)] animate-pulse" />
+                  Mẫu mới nhất: {fmtTime(latestTs)}
+                </span>
+              )}
             </p>
           </div>
 

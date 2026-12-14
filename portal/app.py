@@ -249,9 +249,20 @@ def create_app(
         if start_workers:
             health_poller.start()
             kafka_worker.start()
+            auto_live = os.getenv("PORTAL_AUTO_LIVE_FEED", "false").lower() in ("1", "true", "yes")
+            if auto_live and not is_demo and Path(ops_mgr.cafile).is_file():
+                def _boot_live_feed():
+                    time.sleep(2.5)
+                    try:
+                        interval = float(os.getenv("PORTAL_LIVE_FEED_INTERVAL", "3.0"))
+                        ops_mgr.start_live_feed(interval_sec=interval)
+                    except Exception:
+                        pass
+                threading.Thread(target=_boot_live_feed, name="portal-auto-live-feed", daemon=True).start()
         try:
             yield
         finally:
+            ops_mgr.stop_live_feed()
             ops_mgr.stop_bridge()
             if start_workers:
                 kafka_worker.stop()
@@ -946,9 +957,52 @@ def create_app(
     ):
         return {
             "bridge": ops_mgr.get_bridge_status(),
+            "live_feed": ops_mgr.get_live_feed_status(),
             "edge_host": ops_mgr.edge_host,
             "host_log_dir_available": ops_mgr.host_log_dir.is_dir(),
         }
+
+    @app.post("/api/ops/live-feed/start", tags=["Cloud Ops & SOC"])
+    def api_ops_live_feed_start(
+        request: Request,
+        interval_sec: float = Query(default=3.0, ge=1.5, le=30.0),
+        current_user: dict[str, Any] = Depends(require_roles(ROLE_ADMIN, action_label="OPS_START_LIVE_FEED")),
+    ):
+        try:
+            res = ops_mgr.start_live_feed(interval_sec=interval_sec)
+        except Exception as exc:
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
+        audit = portal_db.record_security_audit(
+            actor_username=current_user["username"],
+            actor_role=current_user["role"],
+            action="OPS_LIVE_FEED_STARTED",
+            target_type="mqtt_edge",
+            target_id="live_sensor_feed",
+            site_id=SITE_ALL,
+            ip_address=client_ip(request),
+            details={"interval_sec": res.get("interval_sec"), "devices": res.get("devices")},
+        )
+        sse_bus.publish({"type": "audit", "site_id": SITE_ALL, "data": audit})
+        return {**res, "audit": audit}
+
+    @app.post("/api/ops/live-feed/stop", tags=["Cloud Ops & SOC"])
+    def api_ops_live_feed_stop(
+        request: Request,
+        current_user: dict[str, Any] = Depends(require_roles(ROLE_ADMIN, action_label="OPS_STOP_LIVE_FEED")),
+    ):
+        res = ops_mgr.stop_live_feed()
+        audit = portal_db.record_security_audit(
+            actor_username=current_user["username"],
+            actor_role=current_user["role"],
+            action="OPS_LIVE_FEED_STOPPED",
+            target_type="mqtt_edge",
+            target_id="live_sensor_feed",
+            site_id=SITE_ALL,
+            ip_address=client_ip(request),
+            details={"stopped": res.get("stopped"), "messages_sent": res.get("messages_sent")},
+        )
+        sse_bus.publish({"type": "audit", "site_id": SITE_ALL, "data": audit})
+        return {**res, "audit": audit}
 
     @app.post("/api/ops/bridge/start", tags=["Cloud Ops & SOC"])
     def api_ops_bridge_start(

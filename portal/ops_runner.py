@@ -12,8 +12,10 @@ from __future__ import annotations
 from collections import Counter, deque
 import gzip
 import json
+import math
 import os
 from pathlib import Path
+import random
 import re
 import ssl
 import subprocess
@@ -208,6 +210,211 @@ class CloudOpsManager:
         self._bridge_proc: subprocess.Popen | None = None
         self._bridge_logs: deque[str] = deque(maxlen=80)
         self._bridge_started_at: float | None = None
+
+        self._feed_lock = threading.Lock()
+        self._feed_stop_ev = threading.Event()
+        self._feed_thread: threading.Thread | None = None
+        self._feed_started_at: float | None = None
+        self._feed_interval_sec: float = 3.0
+        self._feed_messages_sent: int = 0
+        self._feed_last_sent_at: float | None = None
+        self._feed_last_error: str | None = None
+
+    def get_live_feed_status(self) -> dict[str, Any]:
+        with self._feed_lock:
+            running = self._feed_thread is not None and self._feed_thread.is_alive() and not self._feed_stop_ev.is_set()
+            return {
+                "running": running,
+                "interval_sec": self._feed_interval_sec,
+                "devices": ["hcm-fridge-01", "hcm-fridge-02", "hn-fridge-01"],
+                "started_at": self._feed_started_at if running else None,
+                "messages_sent": self._feed_messages_sent,
+                "last_sent_at": self._feed_last_sent_at,
+                "last_error": self._feed_last_error,
+            }
+
+    def start_live_feed(self, interval_sec: float = 3.0) -> dict[str, Any]:
+        """Start continuous real MQTTS TLSv1.3 publishers for all 3 vaccine fridges (auto-starts Bridge)."""
+        if mqtt is None:
+            raise RuntimeError("paho-mqtt unavailable")
+        if not Path(self.cafile).is_file():
+            raise RuntimeError(f"Thiếu chứng chỉ CA TLS tại {self.cafile}")
+
+        interval = max(1.5, min(float(interval_sec), 30.0))
+
+        # Auto-start Bridge so continuous MQTTS traffic immediately reaches Kafka -> Portal
+        if not self.get_bridge_status()["running"]:
+            self.start_bridge()
+
+        with self._feed_lock:
+            if self._feed_thread is not None and self._feed_thread.is_alive() and not self._feed_stop_ev.is_set():
+                return {"started": False, "message": "Luồng cảm biến live đang chạy sẵn.", **self.get_live_feed_status()}
+
+            self._feed_stop_ev.clear()
+            self._feed_interval_sec = interval
+            self._feed_started_at = round(time.time(), 3)
+            self._feed_last_error = None
+            t = threading.Thread(
+                target=self._live_feed_loop,
+                args=(interval,),
+                name="portal-mqtts-live-feed",
+                daemon=True,
+            )
+            self._feed_thread = t
+            t.start()
+
+        time.sleep(0.6)
+        return {
+            "started": True,
+            "message": f"Đã bật luồng cảm biến MQTTS TLSv1.3 liên tục (3 tủ · {interval:.0f}s/chu kỳ).",
+            **self.get_live_feed_status(),
+        }
+
+    def stop_live_feed(self) -> dict[str, Any]:
+        with self._feed_lock:
+            t = self._feed_thread
+            was_running = t is not None and t.is_alive()
+            self._feed_stop_ev.set()
+        if t is not None and t.is_alive():
+            t.join(timeout=4.0)
+        return {
+            "stopped": was_running,
+            "message": "Đã dừng luồng cảm biến liên tục." if was_running else "Luồng cảm biến hiện không chạy.",
+            **self.get_live_feed_status(),
+        }
+
+    def _live_feed_loop(self, interval_sec: float) -> None:
+        fleet = [
+            {
+                "device_id": "hcm-fridge-01",
+                "site_id": "site-hcm",
+                "port": 1883,
+                "user": "hcm-fridge-01",
+                "pw": os.getenv("MQTT_HCM01_PASS", "HcmFridge01@2026!"),
+                "base": 4.45,
+                "amp": 0.28,
+                "phase": 0.0,
+            },
+            {
+                "device_id": "hcm-fridge-02",
+                "site_id": "site-hcm",
+                "port": 1883,
+                "user": "hcm-fridge-02",
+                "pw": os.getenv("MQTT_HCM02_PASS", "HcmFridge02@2026!"),
+                "base": 5.05,
+                "amp": 0.26,
+                "phase": 2.1,
+            },
+            {
+                "device_id": "hn-fridge-01",
+                "site_id": "site-hn",
+                "port": 1884,
+                "user": "hn-fridge-01",
+                "pw": os.getenv("MQTT_HN01_PASS", "HnFridge01@2026!"),
+                "base": 4.10,
+                "amp": 0.22,
+                "phase": 4.2,
+            },
+        ]
+
+        clients: dict[str, Any] = {}
+        seqs: dict[str, int] = {d["device_id"]: int(time.time()) % 100000 for d in fleet}
+        tick = 0
+
+        def _connect_device(d: dict[str, Any]):
+            dev_id = d["device_id"]
+            c = mqtt.Client(
+                callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+                client_id=f"live-{dev_id}-{int(time.time() * 10) % 10000}",
+                protocol=mqtt.MQTTv311,
+            )
+            c.username_pw_set(d["user"], d["pw"])
+            c.tls_set(ca_certs=self.cafile, cert_reqs=ssl.CERT_REQUIRED, tls_version=ssl.PROTOCOL_TLS_CLIENT)
+            c.will_set(
+                f"iot/sensors/{dev_id}/status",
+                json.dumps({"device_id": dev_id, "site_id": d["site_id"], "status": "OFFLINE", "reason": "unexpected_disconnect_lwt"}),
+                qos=1,
+                retain=True,
+            )
+            c.connect(self.edge_host, d["port"], keepalive=30)
+            c.loop_start()
+            # Announce ONLINE cleanly so any prior LWT OFFLINE clears like a real powered fridge
+            online_payload = json.dumps({
+                "device_id": dev_id,
+                "site_id": d["site_id"],
+                "status": "ONLINE",
+                "reason": "sensor_online",
+                "ts": round(time.time(), 3),
+            })
+            c.publish(f"iot/sensors/{dev_id}/status", online_payload, qos=1, retain=True)
+            return c
+
+        try:
+            for d in fleet:
+                if self._feed_stop_ev.is_set():
+                    break
+                try:
+                    clients[d["device_id"]] = _connect_device(d)
+                except Exception as exc:
+                    with self._feed_lock:
+                        self._feed_last_error = f"{d['device_id']}: {exc}"
+
+            while not self._feed_stop_ev.is_set():
+                tick += 1
+                now_ts = round(time.time(), 3)
+                for d in fleet:
+                    if self._feed_stop_ev.is_set():
+                        break
+                    dev_id = d["device_id"]
+                    c = clients.get(dev_id)
+                    if c is None or not c.is_connected():
+                        try:
+                            if c is not None:
+                                c.loop_stop()
+                                c.disconnect()
+                        except Exception:
+                            pass
+                        try:
+                            c = _connect_device(d)
+                            clients[dev_id] = c
+                        except Exception as exc:
+                            with self._feed_lock:
+                                self._feed_last_error = f"{dev_id}: {exc}"
+                            continue
+
+                    # Realistic refrigeration compressor micro-cycle inside WHO GDP 2.0-8.0C
+                    wave = math.sin(tick * 0.25 + d["phase"]) * d["amp"]
+                    noise = random.uniform(-0.06, 0.06)
+                    temp_val = round(d["base"] + wave + noise, 2)
+                    seqs[dev_id] += 1
+                    payload = json.dumps({
+                        "device_id": dev_id,
+                        "site_id": d["site_id"],
+                        "profile": "coldchain",
+                        "seq": seqs[dev_id],
+                        "temp": temp_val,
+                        "unit": "C",
+                        "ts": now_ts,
+                    })
+                    try:
+                        info = c.publish(f"iot/sensors/{dev_id}/temp", payload, qos=1)
+                        info.wait_for_publish(timeout=4.0)
+                        with self._feed_lock:
+                            self._feed_messages_sent += 1
+                            self._feed_last_sent_at = now_ts
+                            self._feed_last_error = None
+                    except Exception as exc:
+                        with self._feed_lock:
+                            self._feed_last_error = f"{dev_id}: {exc}"
+
+                self._feed_stop_ev.wait(timeout=interval_sec)
+        finally:
+            for c in clients.values():
+                try:
+                    c.loop_stop()
+                    c.disconnect()
+                except Exception:
+                    pass
 
     def get_bridge_status(self) -> dict[str, Any]:
         with self._bridge_lock:

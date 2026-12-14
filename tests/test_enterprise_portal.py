@@ -369,12 +369,18 @@ class TestEnterprisePortalEndToEnd(unittest.TestCase):
         qa_h = self._bearer("qa_officer", "QaGdp@2026!")
         admin_h = self._bearer("admin_ops", "AdminCloud@2026!")
 
-        # Operator & QA strictly blocked (403) from SOC SSH logs & script runner
+        # Operator & QA strictly blocked (403) from SOC SSH logs, script runner & live sensor feed
         self.assertEqual(self.client.get("/api/ops/ssh-bots", headers=hcm_h).status_code, 403)
         self.assertEqual(self.client.get("/api/ops/ssh-bots", headers=qa_h).status_code, 403)
         self.assertEqual(self.client.post("/api/ops/run", json={"script": "unit_tests"}, headers=qa_h).status_code, 403)
+        self.assertEqual(self.client.post("/api/ops/live-feed/start", headers=hcm_h).status_code, 403)
+        self.assertEqual(self.client.post("/api/ops/live-feed/stop", headers=qa_h).status_code, 403)
 
-        # Admin allowed to inspect SSH bots & run allowlisted unit_tests
+        # Admin allowed to inspect Ops status (including live_feed), SSH bots & run allowlisted unit_tests
+        r_st = self.client.get("/api/ops/status", headers=admin_h)
+        self.assertEqual(r_st.status_code, 200)
+        self.assertIn("live_feed", r_st.json())
+        self.assertEqual(self.client.post("/api/ops/live-feed/stop", headers=admin_h).status_code, 200)
         r_ssh = self.client.get("/api/ops/ssh-bots", headers=admin_h)
         self.assertEqual(r_ssh.status_code, 200)
         r_ut = self.client.post("/api/ops/run", json={"script": "unit_tests"}, headers=admin_h)

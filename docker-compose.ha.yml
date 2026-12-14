@@ -156,6 +156,8 @@ services:
       HAPROXY_STATS_URL: "${HAPROXY_STATS_URL:-http://74.176.209.42:8404/stats;csv}"
       MQTT_EDGE_HOST: "${MQTT_EDGE_HOST:-74.176.209.42}"
       MQTT_CAFILE: "/app/mosquitto/certs/ca.crt"
+      PORTAL_AUTO_LIVE_FEED: "${PORTAL_AUTO_LIVE_FEED:-true}"
+      PORTAL_LIVE_FEED_INTERVAL: "${PORTAL_LIVE_FEED_INTERVAL:-3.0}"
       HOST_LOG_DIR: "/host_logs"
       PORTAL_SECRET_KEY: "${PORTAL_SECRET_KEY:-}"
       PORTAL_DEMO_HINTS: "${PORTAL_DEMO_HINTS:-true}"
