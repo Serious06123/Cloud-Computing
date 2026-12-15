@@ -42,10 +42,10 @@ services:
     volumes:
       - kafka1_data:/var/lib/kafka/data
     healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1 || exit 1"]
-      interval: 10s
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9092' || exit 1"]
+      interval: 15s
       timeout: 5s
-      retries: 15
+      retries: 10
       start_period: 25s
 
   kafka-2:
@@ -62,10 +62,10 @@ services:
     volumes:
       - kafka2_data:/var/lib/kafka/data
     healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9093 >/dev/null 2>&1 || exit 1"]
-      interval: 10s
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9093' || exit 1"]
+      interval: 15s
       timeout: 5s
-      retries: 15
+      retries: 10
       start_period: 25s
 
   kafka-3:
@@ -82,10 +82,10 @@ services:
     volumes:
       - kafka3_data:/var/lib/kafka/data
     healthcheck:
-      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9094 >/dev/null 2>&1 || exit 1"]
-      interval: 10s
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9094' || exit 1"]
+      interval: 15s
       timeout: 5s
-      retries: 15
+      retries: 10
       start_period: 25s
 
   kafka-ui:
