@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import random
 import threading
 import time
@@ -65,6 +66,7 @@ class PortalKafkaWorker:
         self._thread: threading.Thread | None = None
         self._detector = ColdChainAnomalyDetector(min_temp=2.0, max_temp=8.0, window_size=15, z_threshold=3.0, roc_threshold=0.6)
         self._consecutive_warnings: dict[str, int] = {}
+        self._last_webhook_at: dict[str, float] = {}
         self._demo_seq = 0
 
     def reset_device_baseline_sample(self, device_id: str) -> None:
@@ -117,18 +119,68 @@ class PortalKafkaWorker:
         if not self.webhook_url:
             return
 
+        dev_id = str(detail.get("device_id") or "unknown")
+        self._last_webhook_at[dev_id] = utc_now_ts()
+
         def _post():
             try:
-                body = json.dumps({"content": f"[{title}] {json.dumps(detail, ensure_ascii=False)}", "event": title, "detail": detail}).encode("utf-8")
+                is_lwt = title == "P1_LWT_OFFLINE" or detail.get("incident_type") == "LWT_OFFLINE"
+                is_low = detail.get("incident_type") == "LOW_TEMP_BREACH"
+                site = detail.get("site_id") or "N/A"
+                inc_id = detail.get("id")
+                temp_val = detail.get("trigger_temp")
+                peak_val = detail.get("peak_temp")
+                min_val = detail.get("min_temp")
+                mkt_val = detail.get("mkt_celsius")
+                reason = detail.get("trigger_reason") or "GDP excursion"
+                inc_status = detail.get("status") or "OPEN"
+                portal_url = os.environ.get("PORTAL_PUBLIC_URL", "http://40.81.201.84:8090").strip()
+
+                if is_lwt:
+                    headline = f"🚨 [P1 MẤT ĐIỆN LWT] Tủ `{dev_id}` ({site}) vừa mất kết nối đột ngột!"
+                elif is_low:
+                    disp = min_val if min_val is not None else temp_val
+                    headline = f"🚨 [P1 ĐÔNG BĂNG GDP] Tủ `{dev_id}` ({site}) xuống **{disp}°C** (ngưỡng 2–8°C)!"
+                else:
+                    disp = peak_val if peak_val is not None else temp_val
+                    headline = f"🚨 [P1 QUÁ NHIỆT GDP] Tủ `{dev_id}` ({site}) chạm **{disp}°C** (ngưỡng 2–8°C)!"
+
+                fields = [
+                    {"name": "Tủ bảo quản", "value": f"`{dev_id}` ({site})", "inline": True},
+                    {"name": "Sự cố / Trạng thái", "value": f"#{inc_id} · **{inc_status}**", "inline": True},
+                    {"name": "Mức độ", "value": "**P1_CRITICAL (AUTO_HOLD)**", "inline": True},
+                ]
+                if temp_val is not None:
+                    ext_val = min_val if is_low and min_val is not None else peak_val
+                    ext_label = "Thấp nhất" if is_low else "Đỉnh"
+                    fields.append({"name": f"Nhiệt độ đo / {ext_label}", "value": f"{temp_val}°C / **{ext_val}°C**", "inline": True})
+                if mkt_val is not None:
+                    fields.append({"name": "MKT (USP <1079>)", "value": f"{mkt_val}°C", "inline": True})
+                fields.append({"name": "Nguyên nhân", "value": f"`{reason}`", "inline": False})
+                fields.append({"name": "Xử lý trên Portal", "value": portal_url, "inline": False})
+
+                payload = {
+                    "username": "ColdChain GDP Alert Bot",
+                    "content": headline,
+                    "embeds": [
+                        {
+                            "title": "CẢNH BÁO CHUỖI LẠNH VACCINE CHUẨN WHO GDP",
+                            "color": 0xBE123C,
+                            "fields": fields,
+                            "footer": {"text": "Azure 2-VM IoT MQTT + Apache Kafka + PostgreSQL 16 WORM"},
+                        }
+                    ],
+                }
+                body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
                 req = urllib.request.Request(
                     self.webhook_url,
                     data=body,
                     headers={"Content-Type": "application/json", "User-Agent": "ColdChainPortal/2.0"},
                     method="POST",
                 )
-                urllib.request.urlopen(req, timeout=3.0).read()
-            except Exception:
-                pass
+                urllib.request.urlopen(req, timeout=4.0).read()
+            except Exception as exc:
+                print(f"[webhook] alert delivery failed for {dev_id}: {exc}", flush=True)
 
         threading.Thread(target=_post, daemon=True).start()
 
@@ -265,7 +317,8 @@ class PortalKafkaWorker:
         self._emit("telemetry", site_id, {"reading": reading_dict, "device": dev_dict})
         if opened_or_updated_incident:
             self._emit("incident", site_id, opened_or_updated_incident)
-            if new_p1_webhook:
+            cooldown_ok = (now_ts - self._last_webhook_at.get(device_id, 0.0)) >= 25.0
+            if new_p1_webhook or (severity == "CRITICAL" and not in_maint and cooldown_ok):
                 self._send_webhook_async("P1_CRITICAL_COLDCHAIN", opened_or_updated_incident)
 
         return reading_dict
@@ -314,7 +367,8 @@ class PortalKafkaWorker:
         self._emit("device_status", site_id, dev_dict)
         if inc_dict:
             self._emit("incident", site_id, inc_dict)
-            if new_p1:
+            cooldown_ok = (now_ts - self._last_webhook_at.get(device_id, 0.0)) >= 25.0
+            if new_p1 or cooldown_ok:
                 self._send_webhook_async("P1_LWT_OFFLINE", inc_dict)
         return dev_dict
 

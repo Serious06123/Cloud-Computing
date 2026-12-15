@@ -372,42 +372,6 @@ export default function OpsSocTab({ user, notify, onRefreshDashboard }) {
             </p>
           </div>
 
-          {/* Continuous Live MQTTS Sensor Feed Toggle */}
-          <div className="p-4 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-hairline)] flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="text-[14px] font-bold text-[var(--ink-primary)] flex items-center gap-2">
-                <span
-                  className={`inline-block w-2.5 h-2.5 rounded-full ${
-                    liveFeed.running ? "bg-[var(--safe)] animate-pulse" : "bg-slate-400"
-                  }`}
-                />
-                Cảm biến live liên tục (3 tủ · {liveFeed.interval_sec || 3}s/chu kỳ)
-              </div>
-              <div className="text-[12.5px] text-[var(--ink-muted)] mt-0.5 tabular-nums">
-                {liveFeed.running
-                  ? `Đang phát MQTTS TLSv1.3 thật (hcm-fridge-01/02, hn-fridge-01) · Đã gửi: ${liveFeed.messages_sent || 0} bản tin`
-                  : "Tự động bật Bridge và phát nhiệt độ thật liên tục sang Kafka → Dashboard SSE."}
-              </div>
-            </div>
-            {liveFeed.running ? (
-              <button
-                disabled={Boolean(busyKey)}
-                onClick={() => handleLiveFeed("stop")}
-                className="px-3.5 py-2 rounded-lg border border-rose-300 bg-[var(--danger-tint)] text-[var(--danger)] text-[13px] font-semibold inline-flex items-center gap-1.5 shrink-0 clinical-transition"
-              >
-                <Square className="w-3.5 h-3.5" /> Dừng cảm biến live
-              </button>
-            ) : (
-              <button
-                disabled={Boolean(busyKey)}
-                onClick={() => handleLiveFeed("start")}
-                className="px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 shrink-0 clinical-transition"
-              >
-                <Play className="w-3.5 h-3.5" /> Bật cảm biến live
-              </button>
-            )}
-          </div>
-
           <div className="space-y-3">
             <label htmlFor="allowlist-script-select" className="block text-[13px] font-semibold text-[var(--ink-secondary)]">
               Chọn kịch bản kiểm chứng hệ thống
